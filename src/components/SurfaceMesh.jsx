@@ -6,6 +6,7 @@ import { useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { hexToRgb, sampleGradient } from '../utils/colorUtils'
 import { hasFillLayer } from '../utils/geometryBuilders'
+import { meshEdges } from '../utils/meshEdges'
 import { TONE_GLSL, toneFor } from '../utils/imageryTone'
 import { useStore } from '../store/useStore'
 import { groundPixelMetres, metresPerWorldUnit } from '../utils/geoCoords'
@@ -68,6 +69,92 @@ function downsampleRaster(pixels, width, height, maxSide) {
 }
 
 // ── Shaders ───────────────────────────────────────────────────────────────────
+/**
+ * Openness and sky view, baked once into a texture the surface shader reads.
+ *
+ * Neither depends on the camera, and each is a march of hundreds of texture
+ * reads and arc tangents per pixel: openness 8 × 32, sky view up to 32 × 32.
+ * Done in the surface shader, they cost that on every frame of a turn. One texel
+ * of the bake is one texel of the heightmap texture, so the fill reads the same
+ * values. Openness is in r and g, sky view in b.
+ */
+const RELIEF_BAKE_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`
+
+const RELIEF_BAKE_FRAG = /* glsl */ `
+  uniform sampler2D uHeightmapTex;
+  uniform float     uHeightmapCols;
+  uniform float     uHeightmapRows;
+  uniform float     uShadowStepH;
+  uniform bool      uBakeOpenness;
+  uniform int       uOpennessSteps;
+  uniform bool      uBakeSVF;
+  uniform int       uAORays;
+  varying vec2      vUv;
+
+  // Positive and negative openness (Yokoyama et al., 2002), as 0…1 in units of
+  // a right angle: how far the sky opens above a point, and how far the ground
+  // opens below it, averaged over eight directions.
+  vec2 computeOpenness(vec2 uv, float h0) {
+    float pos = 0.0, neg = 0.0;
+    for (int i = 0; i < 8; i++) {
+      float az = float(i) * 0.78539816;
+      vec2 dir = vec2(cos(az) / uHeightmapCols, sin(az) / uHeightmapRows);
+      float up = -1.5707963, down = -1.5707963, acc = 0.0;
+      for (int s = 1; s <= 64; s++) {
+        if (s > uOpennessSteps) break;
+        acc += 1.0 + float(s - 1) * 0.12;
+        vec2 sUV = uv + dir * acc;
+        if (sUV.x < 0.0 || sUV.x > 1.0 || sUV.y < 0.0 || sUV.y > 1.0) break;
+        float a = atan((texture2D(uHeightmapTex, sUV).r - h0) / (acc * uShadowStepH));
+        up = max(up, a);
+        down = max(down, -a);
+      }
+      pos += 1.5707963 - up;
+      neg += 1.5707963 - down;
+    }
+    return vec2(pos, neg) / (8.0 * 1.5707963);
+  }
+
+  // Sky view factor: the share of the sky above a point that the horizon leaves
+  // open, from the highest angle up along each of uAORays directions.
+  float computeSVF(vec2 uv, float h0) {
+    float sumH = 0.0;
+    float PI2 = 6.28318530;
+    for (int i = 0; i < 32; i++) {
+      if (i >= uAORays) break;
+      float az = float(i) * PI2 / float(uAORays);
+      vec2 dir = vec2(cos(az) / uHeightmapCols, sin(az) / uHeightmapRows);
+      float maxH = 0.0;
+      float acc  = 0.0;
+      for (int s = 1; s <= 32; s++) {
+        acc += 1.0 + float(s - 1) * 0.15;
+        vec2 sUV = uv + dir * acc;
+        if (sUV.x < 0.0 || sUV.x > 1.0 || sUV.y < 0.0 || sUV.y > 1.0) break;
+        float dh = texture2D(uHeightmapTex, sUV).r - h0;
+        if (dh > 0.0) {
+          float ha = atan(dh / (acc * uShadowStepH)) / 1.5707963;
+          if (ha > maxH) maxH = ha;
+        }
+      }
+      sumH += maxH;
+    }
+    return 1.0 - sumH / float(uAORays);
+  }
+
+  void main() {
+    float h0 = texture2D(uHeightmapTex, vUv).r;
+    vec2 o = uBakeOpenness ? computeOpenness(vUv, h0) : vec2(0.0);
+    float svf = uBakeSVF ? computeSVF(vUv, h0) : 1.0;
+    gl_FragColor = vec4(o, svf, 1.0);
+  }
+`
+
 const SURFACE_VERT = /* glsl */ `
   // Raw terrain view collapses the elevation axis here rather than in the
   // geometry, because the geometry is what the exporters read: flattening it
@@ -141,9 +228,9 @@ const SURFACE_FRAG = /* glsl */ `
   uniform bool      uHillshadeLocal;
   uniform float     uHillshadeLocalTurn;
 
+  // Sky view, baked by RELIEF_BAKE_FRAG into uReliefTex.b.
   uniform bool      uAO;
   uniform float     uAOStrength;
-  uniform int       uAORays;
 
   uniform bool      uWaterFill;
   uniform float     uWaterLevel;
@@ -193,11 +280,12 @@ const SURFACE_FRAG = /* glsl */ `
   uniform vec3      uSunTintShade;
   uniform vec3      uSunTintSun;
 
+  // Openness, baked by RELIEF_BAKE_FRAG: positive in r, negative in g.
+  uniform sampler2D uReliefTex;
   uniform bool      uOpenness;
   uniform bool      uOpennessRed;
   uniform float     uOpennessGain;
   uniform float     uOpennessOpacity;
-  uniform int       uOpennessSteps;
   uniform float     uOpennessRedFull;
 
   uniform bool      uAerial;
@@ -219,57 +307,6 @@ const SURFACE_FRAG = /* glsl */ `
     return (rgb - 0.5) * (1.0 - abs(2.0 * l - 1.0)) + l;
   }
 ${TONE_GLSL}
-
-  float computeSVF(vec2 uv) {
-    float h0 = texture2D(uHeightmapTex, uv).r;
-    float sumH = 0.0;
-    float PI2 = 6.28318530;
-    for (int i = 0; i < 32; i++) {
-      if (i >= uAORays) break;
-      float az = float(i) * PI2 / float(uAORays);
-      vec2 dir = vec2(cos(az) / uHeightmapCols, sin(az) / uHeightmapRows);
-      float maxH = 0.0;
-      float acc  = 0.0;
-      for (int s = 1; s <= 32; s++) {
-        acc += 1.0 + float(s - 1) * 0.15;
-        vec2 sUV = uv + dir * acc;
-        if (sUV.x < 0.0 || sUV.x > 1.0 || sUV.y < 0.0 || sUV.y > 1.0) break;
-        float dh = texture2D(uHeightmapTex, sUV).r - h0;
-        if (dh > 0.0) {
-          float ha = atan(dh / (acc * uShadowStepH)) / 1.5707963;
-          if (ha > maxH) maxH = ha;
-        }
-      }
-      sumH += maxH;
-    }
-    return 1.0 - sumH / float(uAORays);
-  }
-
-  // Positive and negative openness (Yokoyama et al., 2002), as 0…2 in units of
-  // a right angle: how far the sky opens above a point, and how far the ground
-  // opens below it, averaged over eight directions. The same march as the sky
-  // view factor, keeping the steepest angle down as well as up.
-  vec2 computeOpenness(vec2 uv) {
-    float h0 = texture2D(uHeightmapTex, uv).r;
-    float pos = 0.0, neg = 0.0;
-    for (int i = 0; i < 8; i++) {
-      float az = float(i) * 0.78539816;
-      vec2 dir = vec2(cos(az) / uHeightmapCols, sin(az) / uHeightmapRows);
-      float up = -1.5707963, down = -1.5707963, acc = 0.0;
-      for (int s = 1; s <= 64; s++) {
-        if (s > uOpennessSteps) break;
-        acc += 1.0 + float(s - 1) * 0.12;
-        vec2 sUV = uv + dir * acc;
-        if (sUV.x < 0.0 || sUV.x > 1.0 || sUV.y < 0.0 || sUV.y > 1.0) break;
-        float a = atan((texture2D(uHeightmapTex, sUV).r - h0) / (acc * uShadowStepH));
-        up = max(up, a);
-        down = max(down, -a);
-      }
-      pos += 1.5707963 - up;
-      neg += 1.5707963 - down;
-    }
-    return vec2(pos, neg) / (8.0 * 1.5707963);
-  }
 
   // The slope on the ground, in degrees, from the normal as drawn.
   float trueSlopeDeg(vec3 n) {
@@ -491,7 +528,7 @@ ${TONE_GLSL}
 
     // Ambient occlusion (Sky View Factor)
     if (uAO) {
-      base *= mix(1.0, computeSVF(vUv), uAOStrength);
+      base *= mix(1.0, texture2D(uReliefTex, vUv).b, uAOStrength);
     }
 
     // Light-free relief: the fields that show form with no sun at all.
@@ -509,7 +546,7 @@ ${TONE_GLSL}
     // enclosed. The Red Relief Image Map (Chiba et al., 2008) adds red in
     // proportion to the slope, so steep ground reads red and flat ground grey.
     if (uOpenness) {
-      vec2 o = computeOpenness(vUv);
+      vec2 o = texture2D(uReliefTex, vUv).rg;
       float g = clamp(0.5 + (o.x - o.y) * uOpennessGain, 0.0, 1.0);
       vec3 col = vec3(g);
       if (uOpennessRed) {
@@ -719,6 +756,69 @@ export function SurfaceMesh({ surfaceGeo, p, profileClickRef }) {
   }, [fields])
   useEffect(() => () => { for (const t of fieldTexRef.current) t?.dispose() }, [])
 
+  // ── Relief bake ─────────────────────────────────────────────────────────
+  // Openness and sky view, drawn once per ground and setting into a target the
+  // size of the heightmap texture, then read as one texel per fragment. See
+  // RELIEF_BAKE_FRAG.
+  const gl = useThree((st) => st.gl)
+  const bakeOpenness = !!(p.showOpenness && heightmapTex)
+  const bakeSVF = !!(p.showAO && heightmapTex)
+  const wantRelief = bakeOpenness || bakeSVF
+  const reliefRT = useMemo(() => {
+    if (!wantRelief) return null
+    const { width, height } = heightmapTex.image
+    return new THREE.WebGLRenderTarget(width, height, {
+      type: THREE.HalfFloatType, format: THREE.RGBAFormat,
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+      depthBuffer: false, generateMipmaps: false,
+    })
+  }, [wantRelief, heightmapTex])
+  useEffect(() => () => reliefRT?.dispose(), [reliefRT])
+
+  const reliefBake = useMemo(() => {
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: RELIEF_BAKE_VERT, fragmentShader: RELIEF_BAKE_FRAG,
+      depthTest: false, depthWrite: false,
+      uniforms: {
+        uHeightmapTex: { value: null }, uHeightmapCols: { value: 256 }, uHeightmapRows: { value: 256 },
+        uShadowStepH: { value: 0.01 },
+        uBakeOpenness: { value: false }, uOpennessSteps: { value: 32 },
+        uBakeSVF: { value: false }, uAORays: { value: 8 },
+      },
+    })
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat)
+    quad.frustumCulled = false
+    const scene = new THREE.Scene()
+    scene.add(quad)
+    return { mat, quad, scene, camera: new THREE.Camera() }
+  }, [])
+  useEffect(() => () => { reliefBake.mat.dispose(); reliefBake.quad.geometry.dispose() }, [reliefBake])
+
+  // The same grid size and height step the surface uniforms use below.
+  const bakeCols = surfaceGeo?.metadata?.cols ?? heightmapWidth ?? 256
+  const bakeRows = surfaceGeo?.metadata?.rows ?? heightmapHeight ?? 256
+  const bakeStepH = (p.resolution ?? 1) / ((p.elevScale || 1.0) * 100)
+  const bakeSteps = Math.round(p.opennessReach ?? 32)
+  const bakeRays = p.aoRays ?? 8
+  useLayoutEffect(() => {
+    if (!reliefRT) return
+    const u = reliefBake.mat.uniforms
+    u.uHeightmapTex.value = heightmapTex
+    u.uHeightmapCols.value = bakeCols
+    u.uHeightmapRows.value = bakeRows
+    u.uShadowStepH.value = bakeStepH
+    u.uBakeOpenness.value = bakeOpenness
+    u.uOpennessSteps.value = bakeSteps
+    u.uBakeSVF.value = bakeSVF
+    u.uAORays.value = bakeRays
+    const prev = gl.getRenderTarget()
+    gl.setRenderTarget(reliefRT)
+    gl.render(reliefBake.scene, reliefBake.camera)
+    gl.setRenderTarget(prev)
+    invalidate()
+  }, [gl, invalidate, reliefBake, reliefRT, heightmapTex, bakeCols, bakeRows, bakeStepH,
+      bakeOpenness, bakeSteps, bakeSVF, bakeRays])
+
   // Built once, then driven by the uniform-sync effects below — see the note there
   // on why uniforms and render state are set rather than rebuilt.
   const surfMat = useMemo(() => new THREE.ShaderMaterial({
@@ -784,7 +884,6 @@ export function SurfaceMesh({ surfaceGeo, p, profileClickRef }) {
       uHillshadeLocalTurn:    { value: 45 },
       uAO:                    { value: false },
       uAOStrength:            { value: 0.7 },
-      uAORays:                { value: 8 },
       uWaterFill:             { value: false },
       uWaterLevel:            { value: 0.3 },
       uWaterColor:            { value: new THREE.Vector3(0.102, 0.471, 0.761) },
@@ -822,10 +921,10 @@ export function SurfaceMesh({ surfaceGeo, p, profileClickRef }) {
       uSunTintShade:          { value: new THREE.Vector3(0.18, 0.29, 0.48) },
       uSunTintSun:            { value: new THREE.Vector3(0.94, 0.76, 0.29) },
       uOpenness:              { value: false },
+      uReliefTex:             { value: null },
       uOpennessRed:           { value: true },
       uOpennessGain:          { value: 1.5 },
       uOpennessOpacity:       { value: 0.85 },
-      uOpennessSteps:         { value: 32 },
       uOpennessRedFull:       { value: 45 },
       uAerial:                { value: false },
       uAerialStrength:        { value: 0.6 },
@@ -912,9 +1011,8 @@ export function SurfaceMesh({ surfaceGeo, p, profileClickRef }) {
     surfMat.uniforms.uHillshadeMultiDir.value  = !!(p.hillshadeMultiDir)
     surfMat.uniforms.uHillshadeLocal.value     = !!(p.showHillshade && p.hillshadeLocal && fieldTex)
     surfMat.uniforms.uHillshadeLocalTurn.value = p.hillshadeLocalTurn ?? 45
-    surfMat.uniforms.uAO.value                 = !!(p.showAO)
+    surfMat.uniforms.uAO.value                 = !!(p.showAO && reliefRT)
     surfMat.uniforms.uAOStrength.value         = p.aoStrength   ?? 0.7
-    surfMat.uniforms.uAORays.value             = p.aoRays       ?? 8
     surfMat.uniforms.uWaterFill.value          = !!(p.showWaterFill)
     surfMat.uniforms.uWaterLevel.value         = p.waterLevel   ?? 0.3
     surfMat.uniforms.uWaterColor.value.set(...hexToRgb(p.waterColor ?? '#1a78c2'))
@@ -960,11 +1058,11 @@ export function SurfaceMesh({ surfaceGeo, p, profileClickRef }) {
     surfMat.uniforms.uSunTintOpacity.value     = p.sunTintOpacity ?? 0.7
     surfMat.uniforms.uSunTintShade.value.set(...hexToRgb(p.sunTintShade ?? '#2d4a7a'))
     surfMat.uniforms.uSunTintSun.value.set(...hexToRgb(p.sunTintSun ?? '#f0c24b'))
-    surfMat.uniforms.uOpenness.value           = !!(p.showOpenness && heightmapTex)
+    surfMat.uniforms.uOpenness.value           = !!(p.showOpenness && reliefRT)
+    surfMat.uniforms.uReliefTex.value          = reliefRT?.texture ?? null
     surfMat.uniforms.uOpennessRed.value        = p.opennessRed !== false
     surfMat.uniforms.uOpennessGain.value       = p.opennessGain ?? 1.5
     surfMat.uniforms.uOpennessOpacity.value    = p.opennessOpacity ?? 0.85
-    surfMat.uniforms.uOpennessSteps.value      = Math.round(p.opennessReach ?? 32)
     surfMat.uniforms.uOpennessRedFull.value    = p.opennessRedFull ?? 45
     surfMat.uniforms.uAerial.value             = !!(p.showAerial)
     surfMat.uniforms.uAerialStrength.value     = p.aerialStrength ?? 0.6
@@ -980,7 +1078,7 @@ export function SurfaceMesh({ surfaceGeo, p, profileClickRef }) {
     // No needsUpdate: only uniform values and render-state flags change here,
     // neither requires a program rebuild — and this effect runs on every render
     // (p is a fresh object), so flagging it would re-validate the program per frame.
-  }, [surfMat, p, imageryTex, overlayTex, heightmapTex, surfaceGeo, heightmapWidth, heightmapHeight, fieldTex, fields])
+  }, [surfMat, p, imageryTex, overlayTex, heightmapTex, surfaceGeo, heightmapWidth, heightmapHeight, fieldTex, fields, reliefRT])
 
   useLayoutEffect(() => {
     if (!surfMat) return
@@ -1013,6 +1111,42 @@ export function SurfaceMesh({ surfaceGeo, p, profileClickRef }) {
     if (wireMat) wireMat.color.set(p.meshColor ?? '#888888')
   }, [wireMat, p.meshColor])
 
+  // The same wireframe with each edge drawn once (see meshEdges). The plain
+  // wireframe draws every shared edge twice, and on a dense surface that is
+  // millions of lines a frame for nothing. Shared edges take the opacity the
+  // two passes blend to, so the picture is the same.
+  const wireEdges = useMemo(() => {
+    if (!p.showMesh || !geometry || !surfaceGeo?.metadata?.cols) return null
+    const e = meshEdges(surfaceGeo.indices, surfaceGeo.metadata.cols, surfaceGeo.positions.length / 3)
+    if (!e) return null
+    const make = (idx) => {
+      const g = new THREE.BufferGeometry()
+      g.setAttribute('position', geometry.getAttribute('position'))
+      g.setIndex(new THREE.BufferAttribute(idx, 1))
+      g.boundingSphere = geometry.boundingSphere
+      return g
+    }
+    return { twice: make(e.twice), once: make(e.once) }
+  }, [p.showMesh, geometry, surfaceGeo])
+  useEffect(() => () => {
+    // The position buffer belongs to the surface geometry: detach it first, or
+    // disposing these would delete it from the GPU under the surface.
+    for (const g of [wireEdges?.twice, wireEdges?.once]) {
+      if (!g) continue
+      g.deleteAttribute('position')
+      g.dispose()
+    }
+  }, [wireEdges])
+  const wireLineMats = useMemo(() => {
+    const make = (opacity) => new THREE.LineBasicMaterial({ transparent: true, opacity, depthWrite: false })
+    const a = wireMat.opacity
+    return { twice: make(1 - (1 - a) * (1 - a)), once: make(a) }
+  }, [wireMat])
+  useLayoutEffect(() => {
+    for (const m of [wireLineMats.twice, wireLineMats.once]) m.color.set(p.meshColor ?? '#888888')
+  }, [wireLineMats, p.meshColor])
+  useEffect(() => () => { wireMat.dispose(); wireLineMats.twice.dispose(); wireLineMats.once.dispose() }, [wireMat, wireLineMats])
+
   // The materials' state is set in layout effects above, inside the commit;
   // this asks for the frame that shows it (see LineLayer in HeightmapLines).
   useLayoutEffect(() => { invalidate() })
@@ -1039,7 +1173,12 @@ export function SurfaceMesh({ surfaceGeo, p, profileClickRef }) {
         visible={surfaceActive}
         onPointerDown={canPick ? (e) => { e.stopPropagation(); if (e.uv) profileClickRef?.current?.(e.uv) } : undefined}
       />
-      {p.showMesh && !p.showRawTerrain && <mesh geometry={geometry} material={wireMat} />}
+      {p.showMesh && !p.showRawTerrain && (wireEdges ? (
+        <>
+          <lineSegments geometry={wireEdges.twice} material={wireLineMats.twice} />
+          <lineSegments geometry={wireEdges.once} material={wireLineMats.once} />
+        </>
+      ) : <mesh geometry={geometry} material={wireMat} />)}
     </group>
   )
 }

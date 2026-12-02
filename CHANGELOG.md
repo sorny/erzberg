@@ -5,6 +5,50 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.85.2] — 2026-12-02
+
+### Changed
+
+- Openness and Sky View (AO) render into a texture once. The surface reads one
+  texel per pixel. If the terrain, the height scale, the reach or the ray count
+  changes, the texture renders again.
+- The Mesh layer draws each edge once. An edge that two triangles share uses
+  the opacity of two 25 % passes, 1 − 0.75² = 43.75 %. Border edges keep 25 %.
+  `src/utils/meshEdges.js` splits the edges.
+
+### Fixed
+
+- `tests/areas.spec.js` opens the Plot section before it picks Hatch. Plot
+  starts shut since 1.84.0, so the click timed out.
+
+### Why
+
+- Openness used 8 × 32 texture reads per pixel, and Sky View used up to
+  32 × 32. Neither depends on the camera, but the surface shader repeated them
+  on every frame. The wireframe drew every shared edge twice, which is about
+  7.8 million lines on a 2.6-million-triangle surface.
+- A sweep of all 92 bundled presets measured the frame time while dragging and
+  auto-rotating. It used a production build in headless Chrome at 1728 × 1080
+  and pixel ratio 2. Six presets missed the 16.7 ms frame of a 60 Hz display.
+  Red Relief Map was measured on its own, before the sweep:
+
+  | Preset | Before | After |
+  | --- | --- | --- |
+  | Blue Hour | 34–36 ms | 16.7 ms |
+  | Bark | 28–30 ms | 16.7 ms |
+  | Sumi Ink | 28–29 ms | 16.7 ms |
+  | Thermal Camera | 27 ms | 16.7 ms |
+  | Red Relief Map | 28 ms | 16.7 ms |
+  | Dark Sun | 21–22 ms | 16.7 ms |
+
+  The other 86 presets were already at 16.7 ms.
+- The pictures match. The mean pixel difference is at most 0.6 of 255 levels
+  for the AO presets, and at most one level for Dark Sun. Red Relief Map
+  differs by 1.3 levels on average. That difference is fine grain at the
+  terrace edges of the 8-bit default heightmap. The cause is that the surface
+  now reads openness per heightmap texel, not per screen pixel. No setting
+  renders differently, so `PRESET_FORMAT` stays the same.
+
 ## [1.85.1] — 2026-11-27
 
 ### Changed
