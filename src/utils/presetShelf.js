@@ -43,6 +43,16 @@ export function addToShelf(list, entry) {
   return [entry, ...list.filter((e) => e.name !== entry.name)]
 }
 
+/**
+ * The shelf with entry `from` named `to`, in the same place. A name another
+ * entry holds gets a free name. Returns the list and the name it used.
+ */
+export function renameOnShelf(list, from, to) {
+  const others = list.filter((e) => e.name !== from)
+  const name = freeName(others, to)
+  return { list: list.map((e) => (e.name === from ? { ...e, name } : e)), name }
+}
+
 export function removeFromShelf(list, name) {
   return list.filter((e) => e.name !== name)
 }

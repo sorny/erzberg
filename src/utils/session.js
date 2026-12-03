@@ -157,16 +157,17 @@ function differsFromDefaults(restored, defaults) {
 }
 
 /**
- * Writes the settings. Also never throws: a full or blocked quota means this
- * session simply will not be restored, which is where the app already was.
+ * Writes the settings. Never throws: a full or blocked quota means this
+ * session will not be restored. Returns false then, so the app can say so.
  */
 export function saveSession(data) {
   try {
     const out = { azimuthScale: AZIMUTH_SCALE, shadingScale: SHADING_SCALE, pillarScale: PILLAR_SCALE, occlusionScale: OCCLUSION_SCALE, strokeScale: STROKE_SCALE, waveScale: WAVE_SCALE, risoScale: RISO_SCALE, screenScale: SCREEN_SCALE, inksScale: INKS_SCALE, coralScale: CORAL_SCALE }
     for (const f of FIELDS) if (data[f] != null) out[f] = data[f]
     localStorage.setItem(KEY, JSON.stringify(out))
+    return true
   } catch {
-    /* no session to restore — see above */
+    return false
   }
 }
 

@@ -1037,6 +1037,11 @@ export const VIEW_DEF = {
   // The pen's tip width in mm. Recommended values and Pen preview read it:
   // the SVG keeps the stroke widths of the plate.
   plotPenMm: 0.3,
+  // The plotter's speeds for the time estimate: pen down and pen up in mm/s,
+  // and the seconds one lift and drop take. Only the preflight reads them.
+  plotDownSpeed: 120,
+  plotUpSpeed: 250,
+  plotLiftSeconds: 0.3,
   // Draws every line on screen at the pen tip's width on paper. Screen only.
   plotPenPreview: false,
   // Filled areas (Indexed, Mineral, Land cover, Watershed) as a fill or as hatch

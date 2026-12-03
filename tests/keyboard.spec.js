@@ -142,6 +142,17 @@ test('the filter marks the control it found, Enter goes to it, and a miss offers
   await expect(page.locator('[data-testid="panel-filter"]')).toHaveValue(/^contours?$/)
 })
 
+test('a word only a help text holds finds its section, and says where it was found', async ({ page }) => {
+  await boot(page)
+  await page.fill('[data-testid="panel-filter"]', 'carriage')
+  await expect(page.locator('[data-testid="filter-count"]')).toContainText('found in help text')
+  await openStage(page, 'output')
+  await expect(page.locator('[data-section="Plot"]')).toBeVisible()
+  // A word a label holds stays with the labels.
+  await page.fill('[data-testid="panel-filter"]', 'azimuth')
+  await expect(page.locator('[data-testid="filter-count"]')).not.toContainText('help text')
+})
+
 test('Enter on a tile puts focus on the way back', async ({ page }) => {
   await boot(page)
   await openStage(page, 'marks')

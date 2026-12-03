@@ -55,11 +55,57 @@ export function labelsIn(src) {
   return out
 }
 
+/*
+ * Words a help text uses everywhere. Words of three letters or fewer are
+ * dropped as well. Without this list "which" or "every" would find most of
+ * the panel, and the help index is only useful when a word is specific.
+ */
+const COMMON = new Set(`about after again also always another because been before being below between
+both cannot could does down each either even every from further have here into itself just keeps less
+like makes many more most much never once only other over same should shows some still such than that
+their them then there these they this those through under until upon very what when where which while
+whole will with without would your`.split(/\s+/))
+
+/**
+ * `{ title: 'word word …' }`: the words of every literal `help="…"` inside each
+ * section, for the filter's second try. A word the section's labels already
+ * hold is left out, and so is a word in `COMMON`.
+ */
+export function helpIn(src, labels = labelsIn(src)) {
+  const out = {}
+  const tags = /<Section\s+title="([^"]+)"|<\/Section>/g
+  let open = null
+  let m
+  while ((m = tags.exec(src))) {
+    if (m[1]) { open = { title: m[1], from: tags.lastIndex }; continue }
+    if (!open) continue
+    const body = src.slice(open.from, m.index)
+    const have = new Set(labels[open.title]?.split(' ') ?? [])
+    const words = new Set(out[open.title]?.split(' ') ?? [])
+    for (const [, help] of body.matchAll(/\bhelp="([^"]+)"/g)) {
+      for (const w of help.toLowerCase().split(/[^a-z0-9α-ω°%-]+/)) {
+        const t = w.replace(/^-+|-+$/g, '')
+        if (t.length > 3 && !COMMON.has(t) && !have.has(t)) words.add(t)
+      }
+    }
+    if (words.size) out[open.title] = [...words].sort().join(' ')
+    open = null
+  }
+  return out
+}
+
 /** The module text for every source together, sorted so the file diffs cleanly. */
 export function buildModule() {
   const all = {}
-  for (const f of SOURCES) Object.assign(all, labelsIn(readFileSync(resolve(ROOT, f), 'utf8')))
+  const help = {}
+  for (const f of SOURCES) {
+    const src = readFileSync(resolve(ROOT, f), 'utf8')
+    const labels = labelsIn(src)
+    Object.assign(all, labels)
+    Object.assign(help, helpIn(src, labels))
+  }
   const rows = Object.keys(all).sort().map((t) => `  ${JSON.stringify(t)}: ${JSON.stringify(all[t])},`)
+  const helpRows = Object.keys(help).sort().map((t) => `  ${JSON.stringify(t)}: ${JSON.stringify(help[t])},`)
   return `/**
  * The labels of the controls inside each panel section, for the filter.
  *
@@ -69,6 +115,14 @@ export function buildModule() {
  */
 export const SECTION_LABELS = {
 ${rows.join('\n')}
+}
+
+/**
+ * The words of each section's help texts that its labels do not hold. The
+ * filter reads these only when no title, term or label answers a query.
+ */
+export const SECTION_HELP = {
+${helpRows.join('\n')}
 }
 `
 }

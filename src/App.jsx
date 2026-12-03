@@ -821,6 +821,9 @@ export default function App() {
    */
   const savePendingSince = useRef(0)
   const skipNextSave = useRef(true)   // the mount pass
+  // Set once when the browser refuses the session. It never goes back, so the
+  // note below shows once and not on every refused save after it.
+  const [sessionRefused, setSessionRefused] = useState(false)
   useEffect(() => {
     if (skipNextSave.current) { skipNextSave.current = false; return }
     if (!savePendingSince.current) savePendingSince.current = Date.now()
@@ -828,7 +831,7 @@ export default function App() {
     const delay = Math.max(0, Math.min(SAVE_DEBOUNCE_MS, SAVE_MAX_WAIT_MS - waited))
     const t = setTimeout(() => {
       savePendingSince.current = 0
-      saveSession({ terrain, style, points, view, gradientStops, bgGradientStops, textLayers })
+      if (!saveSession({ terrain, style, points, view, gradientStops, bgGradientStops, textLayers })) setSessionRefused(true)
     }, delay)
     return () => clearTimeout(t)
   }, [terrain, style, points, view, gradientStops, bgGradientStops, textLayers])
@@ -976,6 +979,9 @@ export default function App() {
   const notify = useCallback((msg, opts = {}) => {
     setToast({ msg, seq: ++toastSeq.current, ...opts })
   }, [])
+  useEffect(() => {
+    if (sessionRefused) notify('The browser would not store this session, so a reload will not bring it back. Its storage may be full. Save a preset file to keep this look.')
+  }, [sessionRefused, notify])
 
   /**
    * The profile along a line layer: a GPX track's segments in order, or the one
@@ -1079,6 +1085,9 @@ export default function App() {
   // replaced on every commit, and holding the object would pin a stale one.
   const [studioMaskId, setStudioMaskId] = useState(null)
   const [imageryBusy, setImageryBusy] = useState(null)
+  // The running imagery or tile fetch, for its Cancel button.
+  const imageryAbort = useRef(null)
+  const cancelImagery = useCallback(() => imageryAbort.current?.abort(), [])
 
   /**
    * A new empty mask over the source raster.
@@ -1237,15 +1246,18 @@ export default function App() {
       showError(`${geoTiffCRS} cannot be turned into longitude and latitude, so no scene can be found for it.`)
       return
     }
+    const ctrl = new AbortController()
+    imageryAbort.current = ctrl
     setImageryBusy({ phase: 'search', progress: 0 })
     try {
-      const scenes = await findScenes(wgs)
+      const scenes = await findScenes(wgs, { signal: ctrl.signal })
       if (!scenes.length) throw new Error('No Sentinel-2 scene covers this extent.')
       setImageryBusy({ phase: 'fetch', progress: 0 })
       const got = await fetchImagery(scenes[0], {
         bbox: geoTiffBbox, crs: geoTiffCRS,
         width: heightmapWidth, height: heightmapHeight,
-      }, { onProgress: (progress) => setImageryBusy({ phase: 'fetch', progress }) })
+      }, { onProgress: (progress) => setImageryBusy({ phase: 'fetch', progress }), signal: ctrl.signal })
+      if (ctrl.signal.aborted) return
 
       // A canvas rather than the raw bytes: the surface shader takes a texture,
       // and this is the one place that knows the bytes are an image.
@@ -1258,6 +1270,7 @@ export default function App() {
     } catch (err) {
       if (err?.name !== 'AbortError') showError(`Satellite imagery failed: ${reachError(err, 'the Sentinel-2 archive')}`)
     } finally {
+      if (imageryAbort.current === ctrl) imageryAbort.current = null
       setImageryBusy(null)
     }
   }, [geoTiffBbox, geoTiffCRS, heightmapWidth, heightmapHeight, setImagery, notify, showError])
@@ -1283,14 +1296,18 @@ export default function App() {
     const raster = drapeRaster()
     const box = raster && bboxToWgs84(raster.bbox, raster.crs)
     if (!box) { showError('Map tiles need a georeferenced raster whose extent can be turned into longitude and latitude.'); return }
+    const ctrl = new AbortController()
+    imageryAbort.current = ctrl
     setImageryBusy({ phase: 'fetch', progress: 0 })
     try {
-      const got = await tileDrape(source, raster, box, { onProgress: (progress) => setImageryBusy({ phase: 'fetch', progress }) })
+      const got = await tileDrape(source, raster, box, { onProgress: (progress) => setImageryBusy({ phase: 'fetch', progress }), signal: ctrl.signal })
+      if (ctrl.signal.aborted) return
       takeDrape(got, { credit: source.credit ?? null, source: `${source.label}, zoom ${got.zoom}` })
       notify(`${source.label}: ${got.tiles - got.failed} tiles at zoom ${got.zoom}${got.failed ? `, ${got.failed} did not arrive` : ''}.`)
     } catch (err) {
       if (err?.name !== 'AbortError') showError(`Map tiles failed: ${reachError(err, source.label)}`)
     } finally {
+      if (imageryAbort.current === ctrl) imageryAbort.current = null
       setImageryBusy(null)
     }
   }, [drapeRaster, takeDrape, notify, showError])
@@ -3127,7 +3144,7 @@ export default function App() {
         masks={srcMasks} onAddMask={addMask} onPatchMask={patchMask} onCopyMask={copyMask}
         onRemoveMask={removeMask} onImportMask={importMask}
         onEditMask={(id) => setStudioMaskId(id)}
-        imagery={imagery} imageryBusy={imageryBusy}
+        imagery={imagery} imageryBusy={imageryBusy} onCancelImagery={cancelImagery}
         onFetchImagery={fetchSatellite} onClearImagery={() => setImagery(null)}
         onFetchTiles={fetchTileDrape} onLoadWorldImage={loadWorldImage}
         onVectorError={setVectorError}

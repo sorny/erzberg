@@ -60,7 +60,7 @@ import { VectorLayersPanel } from './panel/VectorLayersPanel'
 /** Every tweakable key, from the one index that already enumerates them. */
 const PARAM_KEYS = [...GROUP_OF.keys()]
 import { SECTION_TERMS } from './panel/sectionTerms'
-import { SECTION_LABELS } from './panel/sectionLabels'
+import { SECTION_HELP, SECTION_LABELS } from './panel/sectionLabels'
 import { buildPlateLine, buildSectionSummaries, PANEL_MODES } from './panel/sectionSummary'
 import { applyTheme, storedTheme } from '../utils/theme'
 import { AUTOMATION } from '../automation'
@@ -112,6 +112,14 @@ const birdSlider = (n) =>
  */
 const FILTER_TERMS = Object.fromEntries(Object.entries(SECTION_TERMS)
   .map(([title, words]) => [title, SECTION_LABELS[title] ? `${words} ${SECTION_LABELS[title]}` : words]))
+/**
+ * The second try: the same index with each section's help words added. The
+ * filter reads it only when the first finds nothing, so a word a help text
+ * happens to use does not bury the sections whose controls are named for it.
+ */
+const FILTER_HELP_TERMS = Object.fromEntries(Object.entries(FILTER_TERMS)
+  .map(([title, words]) => [title, SECTION_HELP[title] ? `${words} ${SECTION_HELP[title]}` : words]))
+const countMatches = (index, q) => Object.entries(index).filter(([t, w]) => sectionMatches(t, w, q)).length
 
 const OPENING_PRESET = 'First Light'
 
@@ -748,9 +756,28 @@ const STATS_STAGES = [1, 2, 3, 6]
  * The shelf: the looks kept in this browser, as tiles like the bundled ones,
  * with a name field to keep the current look and the shelf as a file.
  */
-function PresetShelf({ shelf, keep, apply, remove, saveFile, openFile }) {
+/** "saved 3 Dec 2026", or '' when the entry carries no readable date. */
+function savedOn(iso) {
+  const d = iso ? new Date(iso) : null
+  return d && !isNaN(d) ? `saved ${d.toLocaleDateString(undefined, { day:'numeric', month:'short', year:'numeric' })}` : ''
+}
+
+function PresetShelf({ shelf, active, keep, apply, rename, remove, saveFile, openFile }) {
   const [name, setName] = useState('')
   const onKeep = () => { keep(name); setName('') }
+  // The entry whose name is open for typing, and what is typed so far.
+  const [editing, setEditing] = useState(null)
+  const [draft, setDraft] = useState('')
+  // Enter and Esc unmount the field, which also blurs it. The ref lets only
+  // the first of those two ends count, so Esc cannot rename on its way out.
+  const open = useRef(null)
+  const startRename = (e) => { open.current = e.name; setEditing(e.name); setDraft(e.name) }
+  const endRename = (save) => {
+    const from = open.current
+    open.current = null
+    if (save && from) rename(from, draft)
+    setEditing(null)
+  }
   return (
     <div data-testid="preset-shelf">
       <div style={{ display:'flex', fontSize:11, color: DIM, fontWeight:600, margin:'12px 0 4px' }}>
@@ -759,25 +786,57 @@ function PresetShelf({ shelf, keep, apply, remove, saveFile, openFile }) {
       </div>
       {shelf.length > 0 && (
         <div role="group" aria-label="Shelf" style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:4, marginBottom:6 }}>
-          {shelf.map((e) => (
+          {shelf.map((e) => {
+            const picked = active === e.name
+            const when = savedOn(e.saved)
+            return (
             <div key={e.name} style={{ position:'relative' }}>
-              <button className="hmpreset" data-testid={`shelf-${e.name}`} title={e.name} aria-label={e.name}
+              <button className="hmpreset" data-testid={`shelf-${e.name}`}
+                title={`${e.name}${when ? ` · ${when}` : ''} · double-click to rename`} aria-label={e.name}
+                aria-pressed={picked}
                 onClick={() => apply(e)}
+                onDoubleClick={() => startRename(e)}
                 style={{ position:'relative', display:'block', width:'100%', padding: e.thumb ? 0 : '6px 4px', fontSize:10,
-                         background: SURF, color: DIM, border:`1px solid ${BORDER}`, borderRadius:5,
+                         background: SURF, color: DIM, border:`1px solid ${picked ? TEXT : BORDER}`, borderRadius:5,
                          overflow:'hidden', lineHeight:0, cursor:'pointer' }}>
                 {e.thumb && <img src={e.thumb} alt="" style={{ display:'block', width:'100%', aspectRatio:'16/10', objectFit:'cover' }} />}
+                {picked && (
+                  <span data-testid="shelf-picked" aria-hidden="true" style={{
+                    position:'absolute', top:3, left:3, width:14, height:14, borderRadius:3,
+                    display:'flex', alignItems:'center', justifyContent:'center',
+                    background: TEXT, color: BG, lineHeight:0,
+                  }}>
+                    <svg width="8" height="8" viewBox="0 0 7 7" fill="none">
+                      <path d="M1 3.6 2.8 5.3 6 1.6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </span>
+                )}
                 <span style={{ display:'block', lineHeight:1.2,
                   ...(e.thumb ? { position:'absolute', left:0, right:0, bottom:0, padding:'16px 5px 3px',
                     background: ON_IMAGE_SCRIM, color: ON_IMAGE, fontSize:11, textShadow: ON_IMAGE_SHADOW,
                     overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', textAlign:'left' } : {}) }}>{e.name}</span>
               </button>
+              {editing === e.name && (
+                <input data-testid={`shelf-rename-${e.name}`} autoFocus value={draft} maxLength={60}
+                  aria-label={`New name for ${e.name}`}
+                  onChange={(ev) => setDraft(ev.target.value)}
+                  onFocus={(ev) => ev.target.select()}
+                  onKeyDown={(ev) => {
+                    if (ev.key === 'Enter') { ev.preventDefault(); endRename(true) }
+                    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); endRename(false) }
+                  }}
+                  onBlur={() => endRename(true)}
+                  style={{ position:'absolute', left:0, right:0, bottom:0, fontSize:11, padding:'3px 5px',
+                           background: SUNK, color: TEXT, border:`1px solid ${TEXT}`, borderRadius:'0 0 5px 5px',
+                           fontFamily: FONT, boxSizing:'border-box', width:'100%' }} />
+              )}
               <button data-testid={`shelf-remove-${e.name}`} onClick={() => remove(e.name)}
                 title={`Remove ${e.name}`} aria-label={`Remove ${e.name}`}
                 style={{ position:'absolute', top:3, right:3, width:16, height:16, padding:0, lineHeight:1,
                          fontSize:10, border:0, borderRadius:3, background: GLASS_BG, color: STRONG, cursor:'pointer' }}>✕</button>
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
       <div style={{ display:'flex', gap:4 }}>
@@ -849,7 +908,7 @@ export function Sidebar({
   cover, coverError, onLoadCover, onClearCover, onInkByClass,
   // Hand-drawn masks, the Studio that paints them, and the imagery behind it.
   masks = [], onAddMask, onPatchMask, onCopyMask, onRemoveMask, onImportMask, onEditMask,
-  imagery, imageryBusy, onFetchImagery, onClearImagery, onFetchTiles, onLoadWorldImage,
+  imagery, imageryBusy, onCancelImagery, onFetchImagery, onClearImagery, onFetchTiles, onLoadWorldImage,
   onCustomIcon, iconOverflow, labelOverflow, labelDropped,
   onCameraPreset,
   onSvg, onPng, onPngAlpha, onStl, onHeightmap, onGeoTiff, onPlateGeo, onGeoTiffBand, onGeoJson,
@@ -1067,20 +1126,24 @@ export function Sidebar({
     }
     return out
   }, [summaries])
+  // Which index answers the query: labels first, help texts when they find nothing.
+  const labelMatches = useMemo(() => (q ? countMatches(FILTER_TERMS, q) : 0), [q])
+  const inHelp = useMemo(() => !!q && labelMatches === 0 && countMatches(FILTER_HELP_TERMS, q) > 0, [q, labelMatches])
+  const filterIndex = inHelp ? FILTER_HELP_TERMS : FILTER_TERMS
   const hits = useMemo(() => {
     if (!q) return null
     const out = {}
-    for (const [title, words] of Object.entries(FILTER_TERMS)) {
+    for (const [title, words] of Object.entries(filterIndex)) {
       if (!sectionMatches(title, words, q)) continue
       const n = stageOf(title)
       if (n) out[n] = (out[n] || 0) + 1
     }
     return out
-  }, [q])
+  }, [q, filterIndex])
 
   const filterCtx = useMemo(
-    () => ({ q, terms: FILTER_TERMS, summaries, modified, drill, onReset: onResetSection }),
-    [q, summaries, modified, drill, onResetSection])
+    () => ({ q, terms: filterIndex, summaries, modified, drill, onReset: onResetSection }),
+    [q, filterIndex, summaries, modified, drill, onResetSection])
   /** The same reading one level up: the whole plate, for the standing line. */
   const plate = useMemo(
     () => buildPlateLine({ style, vectorLayers, textLayers, coverClasses: cover?.classes?.length ?? 0 }),
@@ -1105,10 +1168,7 @@ export function Sidebar({
   // reads — so the number and the list cannot disagree. A section whose title is
   // missing from SECTION_TERMS would still slip past this, which is what the
   // development warning in `Section` is for.
-  const matchCount = useMemo(
-    () => (q ? Object.entries(FILTER_TERMS).filter(([t, w]) => sectionMatches(t, w, q)).length : 0),
-    [q]
-  )
+  const matchCount = useMemo(() => (inHelp ? countMatches(FILTER_HELP_TERMS, q) : labelMatches), [q, inHelp, labelMatches])
   const suggestions = useMemo(() => (q && matchCount === 0 ? suggestTerms(q, FILTER_TERMS) : []), [q, matchCount])
   /*
    * The controls a search found, marked inside the sections it opened. The
@@ -2044,6 +2104,7 @@ export function Sidebar({
               <span data-testid="filter-count" role="status" aria-live="polite" style={{ flex:1, minWidth:0 }}>
                 {matchCount === 0 ? `Nothing answers to “${filter.trim()}”.`
                   : `${matchCount} section${matchCount === 1 ? '' : 's'}`
+                    + (inHelp ? ' · found in help text' : '')
                     + (hitCount ? ` · ${hitCount} control${hitCount === 1 ? '' : 's'}` : '')
                     + (hitCount && hitLocked === hitCount ? ', all in marks that are off · Enter offers to draw' : '')
                     + (hitCount && hitLocked && hitLocked < hitCount ? ` (${hitLocked} locked) · Enter goes to the first live one` : '')
@@ -2765,7 +2826,7 @@ export function Sidebar({
                 </div>
               )}
               {imageryBusy && (
-                <div style={{ fontSize: 10, color: MUTED }}>
+                <div data-testid="imagery-progress" style={{ fontSize: 10, color: MUTED }}>
                   <div style={{ marginBottom: 4 }}>
                     {imageryBusy.phase === 'search' ? 'Finding a clear scene…'
                       : `Fetching imagery… ${Math.round((imageryBusy.progress ?? 0) * 100)}%`}
@@ -2774,6 +2835,7 @@ export function Sidebar({
                     <div style={{ height: '100%', background: TEXT,
                                   width: `${Math.round((imageryBusy.progress ?? 0) * 100)}%` }} />
                   </div>
+                  <Btn block onClick={onCancelImagery} data-testid="imagery-cancel" style={{ marginTop: 6 }}>Cancel</Btn>
                 </div>
               )}
               {imagery && (
@@ -4032,7 +4094,28 @@ export function Sidebar({
                   )}
                 </div>
               )}
-              <Btn block onClick={onPreflight} data-testid="preflight">Preflight</Btn>
+              {(() => {
+                const down = view.plotDownSpeed ?? 120, up = view.plotUpSpeed ?? 250, lift = view.plotLiftSeconds ?? 0.3
+                return (
+                  <Fold title="Plotter speed" testId="plot-speeds"
+                    readout={`${down} / ${up} mm/s · ${lift.toFixed(2)} s`}
+                    active={down !== 120 || up !== 250 || lift !== 0.3}>
+                    <InlineSl label="Pen-down speed" testId="plot-down-speed"
+                      help="How fast the pen moves while it draws, in millimetres per second. Set the value your plotter software uses. Only the time estimate after Preflight reads it."
+                      min={10} max={500} step={5} value={down}
+                      onChange={v => sv({ plotDownSpeed: Math.round(v) })} fmt={v => Math.round(v) + ' mm/s'} />
+                    <InlineSl label="Pen-up speed" testId="plot-up-speed"
+                      help="How fast the carriage travels between strokes with the pen raised, in millimetres per second. Only the time estimate reads it."
+                      min={10} max={1000} step={5} value={up}
+                      onChange={v => sv({ plotUpSpeed: Math.round(v) })} fmt={v => Math.round(v) + ' mm/s'} />
+                    <InlineSl label="Lift time" testId="plot-lift-time"
+                      help="The seconds one pen lift and drop take together. Every stroke costs one, so on a field of many short strokes or dots this decides most of the plot time."
+                      min={0} max={2} step={0.05} value={lift}
+                      onChange={v => sv({ plotLiftSeconds: v })} fmt={v => v.toFixed(2) + ' s'} />
+                  </Fold>
+                )
+              })()}
+              <Btn block onClick={onPreflight} data-testid="preflight" style={{ marginTop: 8 }}>Preflight</Btn>
               <div data-testid="preflight-readout" style={{ marginTop:6, fontSize:11, color: MUTED, lineHeight:1.6 }}>
                 {!plotStats ? (
                   'Measures the file a plotter would be given — after occlusion and the frame.'
@@ -4043,6 +4126,8 @@ export function Sidebar({
                     travel: view.plotPenOrder ? plotStats.travelOrdered : plotStats.travelAsBuilt,
                     widthPx: plotStats.width, widthMm: width,
                     strokes: plotStats.strokes, penChanges: Math.max(0, plotStats.pens - 1),
+                    downSpeed: view.plotDownSpeed ?? 120, upSpeed: view.plotUpSpeed ?? 250,
+                    liftSeconds: view.plotLiftSeconds ?? 0.3,
                   })
                   const mm = (px) => (px * width) / Math.max(1, plotStats.width)
                   const metres = (px) => `${(mm(px) / 1000).toFixed(1)} m`
@@ -4052,7 +4137,7 @@ export function Sidebar({
                     <div>{`${plotStats.strokes.toLocaleString()} strokes · ${plotStats.pens} pen${plotStats.pens === 1 ? '' : 's'}`}</div>
                     <div>{`ink ${metres(plotStats.ink)} · pen up ${metres(view.plotPenOrder ? plotStats.travelOrdered : plotStats.travelAsBuilt)}`}</div>
                     <div style={{ color: DIM }}>
-                      {now ? `about ${now.minutes < 1 ? '<1' : Math.round(now.minutes)} min at 120 mm/s` : ''}
+                      {now ? `about ${now.minutes < 1 ? '<1' : Math.round(now.minutes)} min at ${view.plotDownSpeed ?? 120} mm/s` : ''}
                     </div>
                     {/* The saving, said only while it is still on the table. */}
                     {!view.plotPenOrder && saved > 0.02 && (

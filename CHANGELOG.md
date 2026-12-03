@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.86.0] — 2026-12-03
+
+### Added
+
+- Shelf tiles can be renamed. Double-click a tile, type the name and press
+  Enter. Esc keeps the old name. The tooltip shows the date the look was
+  saved, and a check marks the shelf look applied last.
+- Output › Plot › Plotter speed sets the pen-down speed, the pen-up speed and
+  the lift time. The Preflight time estimate reads them. The defaults are the
+  values the estimate used before: 120 mm/s, 250 mm/s and 0.3 s.
+- The panel find falls back to the help texts. If no section title, term or
+  control label matches the query, the help texts are searched and the count
+  line says `found in help text`. `npm run section-labels` writes the help
+  words into `sectionLabels.js` as `SECTION_HELP`.
+- Imagery › Sentinel-2 and map tile fetches have a Cancel button.
+
+### Fixed
+
+- OSM › Fetch now shows "From cache." when the answer came from the cache.
+  The status line was shown only during a fetch, and a stale value cleared
+  it at the end.
+- *Add* on the shelf with a name that is already there adds `Name 2`. Before,
+  it replaced the old look without a word.
+- If the browser refuses to store the session, for example because its storage
+  is full, a note says once that a reload will not bring the session back.
+
+### Why
+
+- The plot time used fixed speeds. A plotter set slower or faster than them
+  got an estimate that was off by the same factor.
+- The help texts hold about 4 300 section words that no label holds, for example
+  "carriage" or "bearing". They are searched only after the labels find
+  nothing, because common help words would match most of the panel. The index
+  adds 14 kB gzipped to the bundle.
+- `dist` holds two 137 kB copies of the proj4 EPSG table. The geometry worker
+  is a separate Vite build and cannot share the main build's chunk. Both
+  copies load only for a projected raster, so they stay. `vite.config.js`
+  records this.
+
 ## [1.85.3] — 2026-12-03
 
 ### Changed

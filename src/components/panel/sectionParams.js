@@ -85,7 +85,7 @@ export const SECTION_PARAMS = {
   'Map Elements': ['frameScaleBar', 'frameNorth', 'frameMarkScale', 'frameMarkColor', 'frameMarkFont', 'frameMarkLineFont',
     'frameMagnetic', 'frameTitle', 'frameTitleText', 'frameTitleFacts', 'frameGrid', 'frameGridUnits'],
   'Legend': [/^legend/],
-  'Plot': ['plotWidthMm', 'plotPenMm', 'plotPenPreview', 'plotPenOrder', 'plotGroupBy', 'plotJoinGapMm', 'plotMinLengthMm', 'plotSimplifyMm', 'plotDedupeMm', 'plotPasses', 'plotAreaFill', 'plotHatchPitch', 'plotHatchAngle'],
+  'Plot': ['plotWidthMm', 'plotPenMm', 'plotDownSpeed', 'plotUpSpeed', 'plotLiftSeconds', 'plotPenPreview', 'plotPenOrder', 'plotGroupBy', 'plotJoinGapMm', 'plotMinLengthMm', 'plotSimplifyMm', 'plotDedupeMm', 'plotPasses', 'plotAreaFill', 'plotHatchPitch', 'plotHatchAngle'],
   // Older than the suffix rule, and left alone rather than renamed: the keys are
   // in every saved preset and every exported plate, and a rename is a migration.
   'Mode: Pillars': ['pillarGap', 'pillarDepth', 'pillarStyle', 'pillarSize',

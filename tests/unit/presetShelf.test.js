@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildPreset, presetToText } from '../../src/utils/presetFile'
 import {
-  SHELF_KEY, addToShelf, freeName, mergeShelf, readShelf, removeFromShelf,
+  SHELF_KEY, addToShelf, freeName, mergeShelf, readShelf, removeFromShelf, renameOnShelf,
   shelfFromText, shelfPreset, shelfToText, writeShelf,
 } from '../../src/utils/presetShelf'
 import { POINTS_DEF, STYLE_DEF, TERRAIN_DEF, VIEW_DEF } from '../../src/defaults'
@@ -55,5 +55,16 @@ describe('the preset shelf', () => {
     const other = entry('A', text.replace('#123456', '#654321'))
     expect(mergeShelf([entry('A')], [entry('A')]).length).toBe(1)
     expect(mergeShelf([entry('A')], [other]).map((e) => e.name)).toEqual(['A', 'A 2'])
+  })
+
+  it('renames an entry in place, and a taken name gets a number', () => {
+    const list = [entry('A'), entry('B'), entry('C')]
+    const r = renameOnShelf(list, 'B', 'Dusk')
+    expect(r.name).toBe('Dusk')
+    expect(r.list.map((e) => e.name)).toEqual(['A', 'Dusk', 'C'])
+    expect(r.list[1].text).toBe(list[1].text)
+    expect(renameOnShelf(list, 'B', 'A').list.map((e) => e.name)).toEqual(['A', 'A 2', 'C'])
+    // Its own name is free to it.
+    expect(renameOnShelf(list, 'B', 'B').name).toBe('B')
   })
 })

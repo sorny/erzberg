@@ -95,7 +95,8 @@ different style from the grid, then tune it.
   Copies fold to one line that shows their setting.
 - **Search.** The field at the top filters sections by title and by their own
   terms. Type `azimuth` and only Hillshade remains. The search crosses all
-  stages.
+  stages. If no title, term or label matches, it searches the help texts, and
+  the count line says `found in help text`.
 - **Summaries.** A collapsed section shows its setting on the right, for example
   `315° · 60%`. A section that is off shows `—`. The head line counts what you
   composed: `4 marks · 3 inks · 2 layers`.
@@ -413,7 +414,10 @@ one to three modes, a palette and at most one overlay, with an ink that shows
 against the background. It skips modes that need a file, a picked point, a date
 or a georeference. ↩ and ↪ step through the last 50 seeds of the session.
 *Add* puts the current look on the *Shelf* in this browser, with a
-thumbnail. *Shelf ⬇* and *Shelf ⬆* save and open the whole shelf as one file.
+thumbnail. A name that is already on the shelf gets a number. Double-click a
+shelf tile to rename it. Its tooltip shows the date it was saved, and a check
+marks the look applied last. *Shelf ⬇* and *Shelf ⬆* save and open the whole
+shelf as one file.
 
 **Project file.** *Output › Project › Save project* writes one `.erzberg` file with the
 terrain, its Edit Mode clip and georeference, the look and camera, the vectors,
@@ -527,7 +531,8 @@ Exports take the source file name: `graz.tif` gives `graz.svg`, `graz.png`,
   or none. Each sample has a name field, a switch, and a grip to drag it into a new order. It shows only what is on screen, and
   it moves clear of the other marks. It is drawn in the viewport, the PNG and the SVG.
 - **Preflight** reports the stroke count, pen count, ink length, pen-up travel
-  and an estimated plot time.
+  and an estimated plot time. *Plotter speed* sets the pen-down speed, the
+  pen-up speed and the lift time that the estimate uses.
 - **Output › Plot** holds the sheet width, the pen tip, the stroke order, the
   clean-up and Preflight. Output › Export writes the files.
 - **Layers** (Plot) arranges the SVG by layer or by ink. By ink gives one top

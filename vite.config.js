@@ -12,6 +12,10 @@ export default defineConfig({
   // Module workers, as the dev server already runs them. A classic worker
   // inlines every dynamic import, so proj4 would ship inside the geometry
   // worker for every visitor instead of loading for the rasters that need it.
+  // The worker is a build of its own, so it cannot share the main build's
+  // proj4 chunk: dist holds two 137 kB `lib-*.js` copies of the EPSG table.
+  // Both load only for a projected raster. Projecting every vector on the
+  // main thread to save the second copy is not worth it.
   worker: {
     format: 'es',
   },

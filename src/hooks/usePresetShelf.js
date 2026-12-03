@@ -8,12 +8,14 @@
 import { useCallback, useState } from 'react'
 import { presetToText } from '../utils/presetFile'
 import {
-  addToShelf, freeName, mergeShelf, readShelf, removeFromShelf, shelfFromText,
+  addToShelf, freeName, mergeShelf, readShelf, removeFromShelf, renameOnShelf, shelfFromText,
   shelfPreset, shelfToText, thumbnailOf, writeShelf,
 } from '../utils/presetShelf'
 
 export function usePresetShelf({ exportPreset, paper, canvasRef, applyPreset, notify }) {
   const [shelf, setShelf] = useState(() => readShelf())
+  // The entry applied last, for its tile's picked mark.
+  const [active, setActive] = useState(null)
 
   const commit = useCallback((next) => {
     setShelf(next)
@@ -23,7 +25,8 @@ export function usePresetShelf({ exportPreset, paper, canvasRef, applyPreset, no
   const keep = useCallback((name) => {
     const canvas = canvasRef.current
     const entry = {
-      name: (name || '').trim() || freeName(shelf, 'My preset'),
+      // A name already on the shelf gets a number, so Add never replaces a look.
+      name: freeName(shelf, (name || '').trim() || 'My preset'),
       text: presetToText(exportPreset),
       thumb: canvas ? thumbnailOf(canvas, paper) : null,
       saved: new Date().toISOString(),
@@ -37,13 +40,24 @@ export function usePresetShelf({ exportPreset, paper, canvasRef, applyPreset, no
     const d = shelfPreset(entry)
     if (!d) { notify(`“${entry.name}” could not be read.`); return }
     applyPreset(d, entry.name)
+    setActive(entry.name)
   }, [applyPreset, notify])
+
+  const rename = useCallback((from, to) => {
+    const want = (to || '').trim()
+    if (!want || want === from) return from
+    const { list, name } = renameOnShelf(shelf, from, want)
+    commit(list)
+    if (active === from) setActive(name)
+    return name
+  }, [shelf, active, commit])
 
   const remove = useCallback((name) => {
     const before = shelf
     commit(removeFromShelf(shelf, name))
+    if (active === name) setActive(null)
     notify(`“${name}” removed from the shelf.`, { action: 'Undo', onAction: () => commit(before) })
-  }, [shelf, commit, notify])
+  }, [shelf, active, commit, notify])
 
   const saveFile = useCallback(() => {
     const url = URL.createObjectURL(new Blob([shelfToText(shelf)], { type: 'application/json' }))
@@ -67,5 +81,5 @@ export function usePresetShelf({ exportPreset, paper, canvasRef, applyPreset, no
     input.click()
   }, [shelf, commit, notify])
 
-  return { shelf, keep, apply, remove, saveFile, openFile }
+  return { shelf, active, keep, apply, rename, remove, saveFile, openFile }
 }

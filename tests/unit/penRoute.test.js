@@ -9,6 +9,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { bridgeRuns, dedupeRuns, dropShortRuns, multipassRuns, orderRuns, plotEstimate, recommendPlot, AS_DRAWN, reloopRuns, routeStats, simplifyRuns } from '../../src/utils/penRoute'
+import { VIEW_DEF } from '../../src/defaults'
 
 /** A horizontal stroke of length `len` starting at (x, y). */
 const stroke = (x, y, len = 10) => ({ pts: [x, y, x + len, y] })
@@ -136,6 +137,16 @@ describe('plotEstimate', () => {
   it('charges for a pen change', () => {
     const one = plotEstimate({ ink: 0, travel: 0, widthPx: 1, widthMm: 1, penChanges: 1 })
     expect(one.minutes).toBeCloseTo(0.5, 6)
+  })
+
+  it('reads the plotter speeds the panel sets', () => {
+    const e = plotEstimate({ ink: 1000, travel: 500, widthPx: 1000, widthMm: 300, strokes: 10,
+      downSpeed: 60, upSpeed: 500, liftSeconds: 1 })
+    expect(e.minutes * 60).toBeCloseTo(300 / 60 + 150 / 500 + 10, 6)
+  })
+
+  it('opens with the panel defaults equal to its own', () => {
+    expect([VIEW_DEF.plotDownSpeed, VIEW_DEF.plotUpSpeed, VIEW_DEF.plotLiftSeconds]).toEqual([120, 250, 0.3])
   })
 })
 

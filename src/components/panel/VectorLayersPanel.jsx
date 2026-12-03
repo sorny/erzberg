@@ -798,6 +798,8 @@ export function VectorLayersPanel({
     setProgress(null)
     setStatus('Querying OpenStreetMap…')
     onError(null)
+    // The one line that outlives the fetch. Every other end clears it.
+    let after = null
     try {
       const { source, cached } = await fetchOsm(wgs, picked, {
         detail,
@@ -810,7 +812,7 @@ export function VectorLayersPanel({
         onError('OpenStreetMap has nothing of the selected kinds inside this extent.')
       } else {
         onAdopt(source)
-        setStatus(cached ? 'From cache.' : null)
+        if (cached) after = 'From cache.'
       }
     } catch (err) {
       // An abort is the user's own decision and needs no error box.
@@ -822,7 +824,7 @@ export function VectorLayersPanel({
       abortRef.current = null
       setFetching(false)
       setProgress(null)
-      if (!fetching) setStatus(null)
+      setStatus(after)
     }
   }
 
@@ -942,10 +944,10 @@ export function VectorLayersPanel({
                 }} />
               )}
             </div>
-            {status && (
-              <div style={{ fontSize: 10, color: MUTED, marginTop: 4, textAlign: 'center' }}>{status}</div>
-            )}
           </>
+        )}
+        {status && (
+          <div data-testid="osm-status" style={{ fontSize: 10, color: MUTED, marginTop: 4, textAlign: 'center' }}>{status}</div>
         )}
         {hasOsm && (
           <div style={{ fontSize: 10, color: MUTED, marginTop: 4, textAlign: 'center' }}>{OSM_ATTRIBUTION}</div>

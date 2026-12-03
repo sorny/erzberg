@@ -60,6 +60,36 @@ test('the shelf keeps a look with a thumbnail, across a reload, and removes it',
   await expect(page.locator('[data-testid="shelf-Dusk"]')).toHaveCount(0)
 })
 
+test('the shelf numbers a taken name, renames a tile and marks the one applied', async ({ page }) => {
+  await open(page)
+  await resetToDefaults(page)
+  await openStage(page, 'presets')
+  for (let i = 0; i < 2; i++) {
+    await page.fill('[data-testid="shelf-name"]', 'Dawn')
+    await page.click('[data-testid="shelf-keep"]')
+  }
+  await expect(page.locator('[data-testid="shelf-Dawn"]')).toHaveCount(1)
+  await expect(page.locator('[data-testid="shelf-Dawn 2"]')).toHaveCount(1)
+
+  await page.dblclick('[data-testid="shelf-Dawn 2"]')
+  await page.fill('[data-testid="shelf-rename-Dawn 2"]', 'Noon')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-testid="shelf-Noon"]')).toHaveCount(1)
+  await expect(page.locator('[data-testid="shelf-Dawn 2"]')).toHaveCount(0)
+
+  // Esc leaves the name as it was.
+  await page.dblclick('[data-testid="shelf-Noon"]')
+  await page.fill('[data-testid="shelf-rename-Noon"]', 'Dusk')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-testid="shelf-Noon"]')).toHaveCount(1)
+
+  await page.click('[data-testid="shelf-Dawn"]')
+  await expect(page.locator('[data-testid="shelf-Dawn"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-testid="shelf-Noon"]')).toHaveAttribute('aria-pressed', 'false')
+
+  for (const n of ['Dawn', 'Noon']) await page.click(`[data-testid="shelf-remove-${n}"]`)
+})
+
 test.describe('with the GeoTIFF', () => {
   test.skip(!hasFixture, `${FIXTURE} not present (gitignored)`)
 

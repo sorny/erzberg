@@ -64,6 +64,19 @@ test('the preflight says what the plot costs before the pen touches paper', asyn
   expect(penUpMetres(text)).toBeGreaterThan(0)
 })
 
+test('the time follows the plotter speeds', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.goto('http://localhost:5173')
+  await page.waitForSelector('text=Grid:', { state: 'attached', timeout: 30_000 })
+  await resetToDefaults(page)
+  await openExport(page)
+  await page.click('[data-testid="plot-speeds-fold"]')
+  await page.locator('[data-testid="plot-down-speed"]').fill('60')
+  await expect(page.locator('[data-testid="plot-speeds"]')).toContainText('60 / 250 mm/s')
+  const text = await preflight(page)
+  expect(text).toMatch(/about (<1|\d+) min at 60 mm\/s/)
+})
+
 test('the numbers go stale rather than lie', async ({ page }) => {
   test.setTimeout(180_000)
   await page.goto('http://localhost:5173')
