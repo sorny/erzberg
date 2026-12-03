@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.85.3] — 2026-12-03
+
+### Changed
+
+- Dependencies updated: zustand 5.1.0, proj4 2.23.0,
+  geotiff-geokeys-to-proj4 2026.11.15, @tmcw/togeojson 7.1.4, Vite 8.4.1,
+  Vitest 5.1.2, Playwright 1.65.2, ESLint 10.16.0, Tailwind 4.3.5,
+  @vitejs/plugin-react 6.3.1, eslint-plugin-react-refresh 0.5.8, globals
+  17.15.0 and @types/react 19.3.3. three 0.187.0, React 19.3.1,
+  react-three-fiber 9.8.2, drei 10.7.9 and geotiff 3.0.5 are the latest
+  releases and stay as they are.
+
+### Security
+
+- `npm audit` finds nothing. ESLint 10.16.0 replaces the `minimatch` copy that
+  had one critical and three moderate findings. The app did not ship it.
+
 ## [1.85.2] — 2026-12-02
 
 ### Changed
