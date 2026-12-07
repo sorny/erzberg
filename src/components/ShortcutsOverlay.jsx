@@ -1,14 +1,14 @@
 /**
  * The keyboard, on screen.
  *
- * Opened with `?`, dismissed with `?`, Escape or a click anywhere. Modal in
- * appearance only: it takes no focus and holds no state, because there is
- * nothing in it to do — it is a page of the manual that happens to be inside
- * the app instead of beside it.
+ * Opened with `?`, dismissed with `?`, Escape or a click anywhere. A modal
+ * dialog to assistive technology: it takes focus on its close button, keeps
+ * Tab there, and gives focus back to where it was when it closes.
  *
  * The list comes from `utils/shortcuts.js`, which a unit test keeps in step
  * with the handlers.
  */
+import { useEffect, useRef } from 'react'
 import { SHORTCUTS } from '../utils/shortcuts'
 import { BG, DIM, FONT, GLASS_BORDER, MONO, MUTED, SCRIM, TEXT } from './panel/ui'
 
@@ -30,6 +30,12 @@ function Cap({ children }) {
 }
 
 export function ShortcutsOverlay({ onDismiss }) {
+  const closeRef = useRef(null)
+  useEffect(() => {
+    const before = document.activeElement
+    closeRef.current?.focus()
+    return () => { if (before instanceof HTMLElement && before.isConnected) before.focus() }
+  }, [])
   return (
     <div
       data-testid="shortcuts-overlay"
@@ -42,7 +48,11 @@ export function ShortcutsOverlay({ onDismiss }) {
       }}
     >
       {/* Stops the click that would dismiss it, so text inside stays selectable. */}
-      <div onClick={(e) => e.stopPropagation()} style={{
+      <div role="dialog" aria-modal="true" aria-labelledby="shortcuts-title"
+        onClick={(e) => e.stopPropagation()}
+        // The close button is the one thing to reach, so Tab stays on it.
+        onKeyDown={(e) => { if (e.key === 'Tab') { e.preventDefault(); closeRef.current?.focus() } }}
+        style={{
         background: BG, border: `1px solid ${GLASS_BORDER}`, borderRadius: 10,
         padding: '18px 22px 20px', maxHeight: '86vh', overflowY: 'auto',
         boxShadow: '0 18px 50px var(--hm-shadow)',
@@ -51,8 +61,8 @@ export function ShortcutsOverlay({ onDismiss }) {
           display: 'flex', alignItems: 'baseline', justifyContent: 'space-between',
           gap: 24, marginBottom: 14,
         }}>
-          <span style={{ fontSize: 13, color: TEXT }}>Keyboard</span>
-          <button onClick={onDismiss} data-testid="shortcuts-close" aria-label="Close"
+          <span id="shortcuts-title" style={{ fontSize: 13, color: TEXT }}>Keyboard</span>
+          <button ref={closeRef} onClick={onDismiss} data-testid="shortcuts-close" aria-label="Close"
             style={{
               background: 'none', border: 'none', cursor: 'pointer',
               color: MUTED, fontSize: 13, lineHeight: 1, padding: 2,

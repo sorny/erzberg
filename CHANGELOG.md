@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.86.1] — 2026-12-07
+
+### Changed
+
+- A shelf tile has a ✎ button beside its ✕. It opens the name for typing.
+  A double-click no longer renames, because its first click also applied the
+  look.
+
+### Fixed
+
+- The load error banner has `role="alert"`, so a screen reader announces it.
+  Its ✕ has the label "Dismiss error".
+- The loading screen has `role="status"` and `aria-busy`. Its export bar is a
+  `progressbar` with the percentage as its value.
+- The keyboard card is a modal dialog named "Keyboard". It moves focus to its
+  close button, keeps Tab there, and gives focus back when it closes.
+
 ## [1.86.0] — 2026-12-03
 
 ### Added

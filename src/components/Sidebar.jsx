@@ -792,10 +792,9 @@ function PresetShelf({ shelf, active, keep, apply, rename, remove, saveFile, ope
             return (
             <div key={e.name} style={{ position:'relative' }}>
               <button className="hmpreset" data-testid={`shelf-${e.name}`}
-                title={`${e.name}${when ? ` · ${when}` : ''} · double-click to rename`} aria-label={e.name}
+                title={`${e.name}${when ? ` · ${when}` : ''}`} aria-label={e.name}
                 aria-pressed={picked}
                 onClick={() => apply(e)}
-                onDoubleClick={() => startRename(e)}
                 style={{ position:'relative', display:'block', width:'100%', padding: e.thumb ? 0 : '6px 4px', fontSize:10,
                          background: SURF, color: DIM, border:`1px solid ${picked ? TEXT : BORDER}`, borderRadius:5,
                          overflow:'hidden', lineHeight:0, cursor:'pointer' }}>
@@ -830,6 +829,10 @@ function PresetShelf({ shelf, active, keep, apply, rename, remove, saveFile, ope
                            background: SUNK, color: TEXT, border:`1px solid ${TEXT}`, borderRadius:'0 0 5px 5px',
                            fontFamily: FONT, boxSizing:'border-box', width:'100%' }} />
               )}
+              <button data-testid={`shelf-rename-btn-${e.name}`} onClick={() => startRename(e)}
+                title={`Rename ${e.name}`} aria-label={`Rename ${e.name}`}
+                style={{ position:'absolute', top:3, right:22, width:16, height:16, padding:0, lineHeight:1,
+                         fontSize:10, border:0, borderRadius:3, background: GLASS_BG, color: STRONG, cursor:'pointer' }}>✎</button>
               <button data-testid={`shelf-remove-${e.name}`} onClick={() => remove(e.name)}
                 title={`Remove ${e.name}`} aria-label={`Remove ${e.name}`}
                 style={{ position:'absolute', top:3, right:3, width:16, height:16, padding:0, lineHeight:1,

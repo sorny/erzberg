@@ -132,7 +132,7 @@ function DprGuard({ onClamp }) {
 function LoadingOverlay({ msg, progress = null, onCancel = null }) {
   const pct = progress == null ? null : Math.round(Math.min(1, Math.max(0, progress)) * 100)
   return (
-    <div data-testid="loading-overlay" style={{
+    <div data-testid="loading-overlay" role="status" aria-live="polite" aria-busy="true" style={{
       position:'fixed', inset:0, background: SCRIM,
       backdropFilter:'blur(3px)', WebkitBackdropFilter:'blur(3px)',
       display:'flex', alignItems:'center', justifyContent:'center', zIndex:4000,
@@ -142,7 +142,7 @@ function LoadingOverlay({ msg, progress = null, onCancel = null }) {
         ...GLASS, borderRadius:10, padding:'28px 40px',
         minWidth: pct == null ? 0 : 260,
       }}>
-        <div style={{
+        <div aria-hidden="true" style={{
           width:32, height:32, border:`3px solid ${BORDER}`,
           borderTopColor:TEXT, borderRadius:'50%',
           animation:'hm-spin .7s linear infinite',
@@ -151,11 +151,14 @@ function LoadingOverlay({ msg, progress = null, onCancel = null }) {
         {pct != null && (
           <>
             {/* Same shape as the spectrogram analyser's bar in the panel. */}
-            <div style={{ width:'100%', height:4, background:BORDER, borderRadius:3, overflow:'hidden' }}>
+            <div role="progressbar" aria-label={msg} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+                 style={{ width:'100%', height:4, background:BORDER, borderRadius:3, overflow:'hidden' }}>
               <div data-testid="export-progress-fill"
                    style={{ height:'100%', width:`${pct}%`, background:TEXT, transition:'width .1s' }} />
             </div>
-            <span data-testid="export-progress" data-pct={pct}
+            {/* Hidden from the live region: the bar states the value, and a
+                spoken "41%, 42%, 43%" would drown out everything else. */}
+            <span data-testid="export-progress" data-pct={pct} aria-hidden="true"
                   style={{ fontSize:11, color:MUTED, fontFamily:'system-ui,sans-serif' }}>{pct}%</span>
           </>
         )}
@@ -3269,16 +3272,16 @@ export default function App() {
 
       {/* ── Load error banner ────────────────────────────────────────────── */}
       {loadError && (
-        <div style={{
+        <div data-testid="load-error" role="alert" style={{
           position:'fixed', bottom:24, left:'50%', transform:'translateX(-50%)',
           background: BG, border:`1px solid ${DANGER_BORDER}`, borderRadius:10,
           padding:'12px 16px', zIndex:5000, display:'flex', alignItems:'center', gap:12,
           maxWidth:480, boxShadow:'0 8px 28px var(--hm-shadow)',
           fontFamily: FONT, fontSize:13, color:DANGER_TEXT,
         }}>
-          <span style={{ fontSize:16 }}>⚠</span>
+          <span aria-hidden="true" style={{ fontSize:16 }}>⚠</span>
           <span style={{ flex:1 }}>{loadError}</span>
-          <button onClick={clearError} style={{
+          <button onClick={clearError} data-testid="load-error-dismiss" aria-label="Dismiss error" title="Dismiss" style={{
             background:'none', border:'none', color:DANGER_TEXT, cursor:'pointer',
             fontSize:13, lineHeight:1, padding:'0 2px', opacity:0.7,
           }}>✕</button>

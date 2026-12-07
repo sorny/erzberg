@@ -71,18 +71,20 @@ test('the shelf numbers a taken name, renames a tile and marks the one applied',
   await expect(page.locator('[data-testid="shelf-Dawn"]')).toHaveCount(1)
   await expect(page.locator('[data-testid="shelf-Dawn 2"]')).toHaveCount(1)
 
-  await page.dblclick('[data-testid="shelf-Dawn 2"]')
+  await page.click('[data-testid="shelf-rename-btn-Dawn 2"]')
   await page.fill('[data-testid="shelf-rename-Dawn 2"]', 'Noon')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-testid="shelf-Noon"]')).toHaveCount(1)
   await expect(page.locator('[data-testid="shelf-Dawn 2"]')).toHaveCount(0)
 
   // Esc leaves the name as it was.
-  await page.dblclick('[data-testid="shelf-Noon"]')
+  await page.click('[data-testid="shelf-rename-btn-Noon"]')
   await page.fill('[data-testid="shelf-rename-Noon"]', 'Dusk')
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-testid="shelf-Noon"]')).toHaveCount(1)
 
+  // Renaming applied nothing; a click on the tile does.
+  await expect(page.locator('[data-testid="shelf-Noon"]')).toHaveAttribute('aria-pressed', 'false')
   await page.click('[data-testid="shelf-Dawn"]')
   await expect(page.locator('[data-testid="shelf-Dawn"]')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('[data-testid="shelf-Noon"]')).toHaveAttribute('aria-pressed', 'false')

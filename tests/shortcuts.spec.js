@@ -43,6 +43,27 @@ test('the card opens on ? and closes three ways', async ({ page }) => {
   await expect(card(page)).toHaveCount(0)
 })
 
+test('the card is a dialog: it takes focus, keeps Tab, and gives focus back', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.goto('http://localhost:5173')
+  await waitForApp(page)
+  await page.waitForSelector('text=Grid:', { state: 'attached', timeout: 30_000 })
+
+  await page.locator('[data-testid="theme-toggle"]').focus()
+  await page.keyboard.press('?')
+  const dialog = page.getByRole('dialog', { name: 'Keyboard' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveAttribute('aria-modal', 'true')
+  const focused = () => page.evaluate(() => document.activeElement?.dataset?.testid ?? null)
+  await expect.poll(focused).toBe('shortcuts-close')
+  await page.keyboard.press('Tab')
+  await expect.poll(focused).toBe('shortcuts-close')
+
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toHaveCount(0)
+  await expect.poll(focused).toBe('theme-toggle')
+})
+
 test('the viewport hint offers a way in', async ({ page }) => {
   test.setTimeout(120_000)
   await page.goto('http://localhost:5173')

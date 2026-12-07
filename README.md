@@ -414,8 +414,8 @@ one to three modes, a palette and at most one overlay, with an ink that shows
 against the background. It skips modes that need a file, a picked point, a date
 or a georeference. ↩ and ↪ step through the last 50 seeds of the session.
 *Add* puts the current look on the *Shelf* in this browser, with a
-thumbnail. A name that is already on the shelf gets a number. Double-click a
-shelf tile to rename it. Its tooltip shows the date it was saved, and a check
+thumbnail. A name that is already on the shelf gets a number. The ✎ on a shelf
+tile renames it. Its tooltip shows the date it was saved, and a check
 marks the look applied last. *Shelf ⬇* and *Shelf ⬆* save and open the whole
 shelf as one file.
 

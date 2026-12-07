@@ -1,10 +1,9 @@
 /**
  * Every key the app answers to, written down once.
  *
- * Fourteen of them, and until now four were discoverable: the export buttons
- * print `1`–`5` beside themselves and the undo arrows carry ⌘Z in a tooltip.
- * The rest — the panel toggle, auto-rotate, the particle pause, Edit Mode —
- * were in a comment at the top of `Controls.jsx` and nowhere a user could see.
+ * Only a few show where they act: the SVG button prints `1` beside itself and
+ * the undo arrows carry ⌘Z in a tooltip. The rest (the panel toggle,
+ * auto-rotate, the particle pause, Edit Mode) are listed only here.
  *
  * This module is the list the `?` card renders. It is *not* wired to the
  * handlers: those live in three components that each own their own listener for
