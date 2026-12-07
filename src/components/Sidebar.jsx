@@ -1288,6 +1288,8 @@ export function Sidebar({
   // knowing — but it says so rather than claiming the settings still match.
   const [presetEdited, setPresetEdited] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
+  // The stats footer: one line, with the rest of the counts under it on a click.
+  const [statsOpen, setStatsOpen] = useState(false)
   const historyBtnRef = useRef(null)
   const [showCut, setShowCut] = useState(false)
   // The preset tile that holds the grid's one Tab stop, once focus has moved it.
@@ -2328,10 +2330,13 @@ export function Sidebar({
                     })
                   }}
                   title={`Show all ${presetNames.length} styles`}
-                  style={{ background:'none', border:'none', padding:0, cursor:'pointer',
-                           color: DIM, fontSize:10, fontFamily:'inherit',
-                           borderBottom:`1px solid ${BORDER}` }}>
-                  {lastPreset}{presetEdited ? ' · edited' : ''}
+                  // 24 px tall for the pointer (WCAG 2.5.8): the padding is
+                  // given back in margin, so the line keeps its height. The
+                  // underline is a shadow, because the border now sits 4 px lower.
+                  style={{ background:'none', border:'none', padding:'4px 2px', margin:'-4px -2px', cursor:'pointer',
+                           color: DIM, fontSize:10, fontFamily:'inherit', lineHeight:'16px' }}>
+                  <span style={{ boxShadow:`inset 0 -1px ${BORDER}` }}>
+                  {lastPreset}{presetEdited ? ' · edited' : ''}</span>
                 </button>
               </div>
             )}
@@ -3920,9 +3925,10 @@ export function Sidebar({
                   : `${view.plotWidthMm ?? 297} mm · ${segs} segments`}
               </div>
               {/* The name it lands under, before it lands: the look is in it, so
-                  two looks of one terrain are two files. */}
+                  two looks of one terrain are two files. It wraps: a long
+                  preset name cut the line off before "carries the preset". */}
               <div data-testid="export-name" title="SVG, PNG and WebM take the preset's name. STL and the raster keep the source's. Every PNG and SVG holds the whole parameter set, so it opens again under Presets."
-                style={{ marginTop:2, fontSize:11, color: MUTED, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
+                style={{ marginTop:2, fontSize:11, color: MUTED, lineHeight:1.4, overflowWrap:'anywhere' }}>
                 Saves as <span style={{ color: DIM, fontFamily: MONO }}>{plateName ?? 'heightmap'}.svg</span>
                 <span data-testid="export-carries"> · carries the preset</span>
               </div>
@@ -4191,23 +4197,39 @@ export function Sidebar({
               in empty space and looked like the pane's content. It stays in the
               DOM elsewhere, hidden, so the numbers are always current and a
               script can still read them. */}
-          <div data-testid="panel-stats" style={{ padding:'8px 12px 4px', fontSize:10, color: MUTED, fontVariantNumeric:'tabular-nums', lineHeight:1.9,
+          <div data-testid="panel-stats" style={{ padding:'6px 12px 4px', fontSize:10, color: MUTED, fontVariantNumeric:'tabular-nums', lineHeight:1.9,
             ...(STATS_STAGES.includes(stage) && !q ? null : { display:'none' }) }}>
-            <div>Segments: {segs} · Verts: {verts}</div>
-            <div>Triangles: {tris} · Grid: {grid}</div>
-            {/* Measured, not estimated. `drawModes.js` carries a cost per mode,
-                but a cost times a grid size is a guess about a machine it has
-                never run on — and the real figure was already being computed
-                for the benchmark log and thrown away. It answers the question
-                the panel could not: is this slow because of what I just
-                switched on. Switch a mode, watch the number. */}
-            {lastBuildMs != null && (
-              <div data-testid="build-time" style={{ color: isComputing ? DIM : MUTED }}>
-                Rebuild: {lastBuildMs < 1000
-                  ? `${Math.round(lastBuildMs)} ms`
-                  : `${(lastBuildMs / 1000).toFixed(1)} s`}
-              </div>
-            )}
+            {/* One line: the segment count and the rebuild time are the two a
+                change moves. The rest is renderer detail, a click away and
+                in the tooltip. Folded, the lines stay in the DOM, so a script
+                can still read every number. */}
+            <button type="button" data-testid="stats-toggle" aria-expanded={statsOpen} aria-controls="hm-stats-more"
+              onClick={() => setStatsOpen((o) => !o)}
+              title={`Segments ${segs} · vertices ${verts} · triangles ${tris} · grid ${grid}`}
+              style={{ display:'flex', alignItems:'center', gap:4, width:'100%', minHeight:24, padding:0,
+                       background:'none', border:'none', cursor:'pointer', textAlign:'left',
+                       font:'inherit', color:'inherit' }}>
+              <span>Segments: {segs}</span>
+              {/* Measured, not estimated. `drawModes.js` carries a cost per mode,
+                  but a cost times a grid size is a guess about a machine it has
+                  never run on — and the real figure was already being computed
+                  for the benchmark log and thrown away. It answers the question
+                  the panel could not: is this slow because of what I just
+                  switched on. Switch a mode, watch the number. */}
+              {lastBuildMs != null && (<>
+                <span aria-hidden="true">·</span>
+                <span data-testid="build-time" style={{ color: isComputing ? DIM : MUTED }}>
+                  Rebuild: {lastBuildMs < 1000
+                    ? `${Math.round(lastBuildMs)} ms`
+                    : `${(lastBuildMs / 1000).toFixed(1)} s`}
+                </span>
+              </>)}
+              <Chevron dir={statsOpen ? 'up' : 'down'} size={10} style={{ marginLeft:'auto' }} />
+            </button>
+            <div id="hm-stats-more" data-testid="stats-more" style={statsOpen ? null : { display:'none' }}>
+              <div>Verts: {verts} · Triangles: {tris}</div>
+              <div>Grid: {grid}</div>
+            </div>
             {geoTiffElevMin != null && geoTiffElevMax != null && (
               <div style={{ marginTop:2, color: MUTED }}>
                 Elevation: {Math.round(geoTiffElevMin)} – {Math.round(geoTiffElevMax)} m

@@ -374,8 +374,15 @@ export function buildSectionSummaries({
   out['Map Elements'] = sheet.length ? sheet.join(' · ') : OFF
   // Where it sits: the one thing that changes how the sheet reads.
   out['Legend'] = when(view.legendOn, { tl: 'top left', tr: 'top right', bl: 'bottom left', br: 'bottom right' }[view.legendCorner ?? 'bl'] ?? 'on')
-  // The sheet and the pen, the two facts every number in Plot comes from.
-  out['Plot'] = `${view.plotWidthMm ?? 297} mm · ${(view.plotPenMm ?? 0.3).toFixed(2)} pen${view.plotPenOrder ? ' · ordered' : ''}`
+  // The sheet and the pen, the two facts every number in Plot comes from. The
+  // header has 104 px for it, so the pen is a bare number in the order of the
+  // two sliders, and the words are in the hint.
+  const plotW = view.plotWidthMm ?? 297
+  const pen = String(+(view.plotPenMm ?? 0.3).toFixed(2))
+  out['Plot'] = {
+    text: `${plotW} mm · ${pen}`,
+    hint: `Sheet ${plotW} mm wide · pen ${pen} mm${view.plotPenOrder ? ' · plotter order on' : ''}`,
+  }
 
   return out
 }

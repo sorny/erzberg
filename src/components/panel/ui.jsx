@@ -256,6 +256,18 @@ export function PanelStyles() {
       [data-testid="sidebar-toggle"]:focus-visible {
         outline:2px solid var(--hm-text); outline-offset:1px; }
 
+      /* A field's edge in \`field\`, which clears 3 : 1; the hairline \`border\`
+         it was drawn in is 1.3 : 1, and an empty field all but vanished.
+         Important, because nearly every field sets its border inline. A field
+         drawn with no border keeps none, and \`.hmval\`, a readout until it is
+         hovered, keeps its own. */
+      :where(#hm-panel, [data-testid="edit-panel"], [data-testid="mask-panel"])
+        :is(input:is([type=text], [type=search], [type=number], [type=date], :not([type])), select, textarea):not(.hmval) {
+        border-color:var(--hm-field) !important; }
+      :where(#hm-panel, [data-testid="edit-panel"], [data-testid="mask-panel"])
+        :is(input:is([type=text], [type=search], [type=number], [type=date], :not([type])), select, textarea):not(.hmval):focus {
+        border-color:var(--hm-dim) !important; }
+
       /* The element is 19 px tall and transparent; the 3 px track is drawn by the
          track pseudo-element inside it. Same hairline as before, in a band a
          pointer can actually land on — the old 3 px box left the thumb's 13 px

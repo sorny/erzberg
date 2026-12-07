@@ -140,10 +140,11 @@ const STATED = {
  * Sections that always carry a value, and so are never "on".
  *
  * The rail badge counts lit sections: a section whose on/off state the panel
- * can see, shown by the ore dot or the header switch. These four always state a
- * setting — a resolution, a black point, a lens, a mode count — so they pass no
- * `enabled`, carry no dot, and would otherwise make Ground read `2` and Frame
- * read `1` on a panel where nothing at all is switched on.
+ * can see, shown by the ore dot or the header switch. These always state a
+ * setting — a resolution, a black point, a lens, a mode count, a sheet and pen
+ * — so they pass no `enabled`, carry no dot, and would otherwise make Ground
+ * read `2`, and Frame and Output read `1`, on a panel where nothing at all is
+ * switched on.
  *
  * Paper is not among them: it says `—` until the frame is switched on, which is
  * exactly what an on state is for.
@@ -151,7 +152,7 @@ const STATED = {
  * section that renders no dot.
  */
 export const ALWAYS_VALUED = new Set([
-  'Shape', 'Levels', 'Camera', 'Draw Modes',
+  'Shape', 'Levels', 'Camera', 'Draw Modes', 'Plot',
 ])
 
 /** Section title → stage number. Built once at module load. */

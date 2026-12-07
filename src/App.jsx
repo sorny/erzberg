@@ -142,7 +142,7 @@ function LoadingOverlay({ msg, progress = null, onCancel = null }) {
         ...GLASS, borderRadius:10, padding:'28px 40px',
         minWidth: pct == null ? 0 : 260,
       }}>
-        <div aria-hidden="true" style={{
+        <div aria-hidden="true" className="hm-spin" style={{
           width:32, height:32, border:`3px solid ${BORDER}`,
           borderTopColor:TEXT, borderRadius:'50%',
           animation:'hm-spin .7s linear infinite',
@@ -169,7 +169,8 @@ function LoadingOverlay({ msg, progress = null, onCancel = null }) {
           }}>Cancel</button>
         )}
       </div>
-      <style>{`@keyframes hm-spin { to { transform:rotate(360deg) } }`}</style>
+      <style>{`@keyframes hm-spin { to { transform:rotate(360deg) } }
+        @media (prefers-reduced-motion: reduce) { .hm-spin { animation:none !important } }`}</style>
     </div>
   )
 }
@@ -408,7 +409,7 @@ function ComputingPill({ tier, right = 14, onUndo = null, label = 'Computing' })
       padding: loud && onUndo ? '4px 4px 4px 10px' : '6px 13px 6px 10px',
       fontSize:12, color: loud ? TEXT : MUTED,
     }}>
-      <span style={{
+      <span aria-hidden="true" className="hm-spin" style={{
         width:10, height:10, border:`2px solid ${BORDER}`,
         borderTopColor: loud ? TEXT : MUTED, borderRadius:'50%',
         animation:'hm-spin .7s linear infinite',
@@ -422,7 +423,8 @@ function ComputingPill({ tier, right = 14, onUndo = null, label = 'Computing' })
           color: TEXT, fontSize:11, fontFamily: FONT, padding:'3px 10px',
         }} title="Undo the last change (⌘Z). The slow build stops.">Undo</button>
       )}
-      <style>{`@keyframes hm-spin { to { transform:rotate(360deg) } }`}</style>
+      <style>{`@keyframes hm-spin { to { transform:rotate(360deg) } }
+        @media (prefers-reduced-motion: reduce) { .hm-spin { animation:none !important } }`}</style>
     </div>
   )
 }

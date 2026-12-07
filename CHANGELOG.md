@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.86.2] — 2026-12-07
+
+### Changed
+
+- The stats under the panel are one line: the segment count and the rebuild
+  time. A click opens the vertex, triangle and grid counts, and the tooltip
+  shows all four. Elevation and projection lines stay visible.
+- The Plot header reads `297 mm · 0.3`. The tooltip names the sheet width,
+  the pen width and the plotter order.
+- Text fields, number boxes and menus have a stronger edge, the new `field`
+  color. It measures 3.5:1 on the panel and 3.1:1 on a surface, in both
+  themes. The hairline color measured 1.3:1, below the 3:1 that WCAG 1.4.11
+  asks for. Dividers keep the hairline.
+
+### Fixed
+
+- The Output tab showed a badge of 1 when nothing in Output was on. Plot
+  always states a value, so it no longer counts as on.
+- The Export line "Saves as … · carries the preset" wraps instead of
+  cutting off its end.
+- The loading spinner and the computing pill spinner stop when the system
+  asks for reduced motion.
+- The gradient stop color inputs and the Style link under the wordmark have
+  24 px targets (WCAG 2.5.8). Each stop chip is 26 px high, and its color
+  input covers the swatch and its label.
+
 ## [1.86.1] — 2026-12-07
 
 ### Changed

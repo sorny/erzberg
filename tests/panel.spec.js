@@ -365,6 +365,28 @@ test.describe('panel', () => {
     await expect(page.locator('#hm-panel-body')).toContainText('Segments:')
   })
 
+  test('Output reads whole and quiet at defaults', async ({ page }) => {
+    await openApp(page)
+    await openStage(page, 'output')
+    // Plot always states a sheet and a pen, so it is not "on": no badge.
+    await expect(page.locator('[data-testid="stage-tab-output"]')).toHaveAttribute('aria-label', 'Output')
+    // The header readout fits its 104 px, and the words are in its hint.
+    const plot = page.locator('[data-testid="summary-plot"]')
+    await expect(plot).toHaveText('297 mm · 0.3')
+    await expect(plot).toHaveAttribute('title', 'Sheet 297 mm wide · pen 0.3 mm')
+    expect(await plot.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+    // The export line wraps rather than cutting off its last words.
+    expect(await page.locator('[data-testid="export-name"]').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+
+    // The stats are one line; the rest is a click away and stays readable.
+    const more = page.locator('[data-testid="stats-more"]')
+    await expect(more).toBeHidden()
+    await expect(more).toContainText('Grid:')
+    await page.click('[data-testid="stats-toggle"]')
+    await expect(page.locator('[data-testid="stats-toggle"]')).toHaveAttribute('aria-expanded', 'true')
+    await expect(more).toBeVisible()
+  })
+
   test('a section that can be switched on has a dot when it is', async ({ page }) => {
     // Terrain Style, Texture and Mirror could all be on and none of them said
     // so: a value in the header and no dot to the left of it. The dot is lit by

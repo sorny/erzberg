@@ -203,19 +203,22 @@ export function GradientPicker({ stops, onChange, isSimple = false }) {
             <div
               key={sortedIdx}
               style={{
-                display: 'flex', alignItems: 'center', gap: 2,
-                background: SURF, border: `1px solid ${BORDER}`, borderRadius: 3, padding: '2px 4px',
+                display: 'flex', alignItems: 'stretch', height: 26, boxSizing: 'border-box',
+                background: SURF, border: `1px solid ${BORDER}`, borderRadius: 3,
                 fontSize: 10, color: DIM, fontFamily: MONO,
               }}
             >
-              {/* Swatch with overlaid in-place color input */}
-              <div style={{ position: 'relative', width: 12, height: 12, flexShrink: 0 }}>
+              {/* The colour input covers the swatch and its label, the full
+                  height of the chip: a 12 px swatch alone is under the 24 px
+                  target (WCAG 2.5.8). The swatch keeps its size. */}
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 3, padding: '0 5px', minWidth: 24 }}>
                 <div style={{
-                  width: '100%', height: '100%',
+                  width: 12, height: 12, flexShrink: 0, boxSizing: 'border-box',
                   background: stop.color,
                   borderRadius: 3,
                   border: '1px solid var(--hm-border)',
                 }} />
+                <span>{label}</span>
                 <input
                   type="color"
                   aria-label={`Colour of the stop at ${Math.round(stop.pos * 100)}%`}
@@ -229,13 +232,12 @@ export function GradientPicker({ stops, onChange, isSimple = false }) {
                   }}
                 />
               </div>
-              <span>{label}</span>
               {!isAnchor && !isSimple && (
                 <button type="button"
                   onClick={(e) => removeStop(e, origIdx)}
                   aria-label={`Remove the stop at ${label}`}
                   style={{ cursor: 'pointer', color: MUTED, lineHeight: 1, background: 'none', border: 'none',
-                           padding: 0, font: 'inherit' }}
+                           padding: 0, width: 24, marginLeft: -4, font: 'inherit' }}
                   title="Remove stop"
                 >✕</button>
               )}

@@ -22,6 +22,10 @@
 export const PALETTES = {
   dark: {
     bg: '#151412', surf: '#221F1C', border: '#36312C',
+    // The edge of a text field, number box or menu: 3.5 : 1 on the ground and
+    // 3.1 on a surface, the 3 : 1 a control's edge needs (WCAG 1.4.11). The
+    // hairline `border` (1.3) stays for dividers, which mark no control.
+    field: '#746A61',
     text: '#F0EBE3', dim: '#D9D2C7', muted: '#9A8F85',
     accent: '#E8823A', accentDeep: '#E8823A', onAccent: '#1A120B', accentText: '#E8823A',
     on: '#E8823A', strong: '#F0EBE3', thumb: '#F0EBE3', fill: '#9A8F85',
@@ -41,6 +45,7 @@ export const PALETTES = {
   },
   light: {
     bg: '#FBFAF7', surf: '#F0EBE3', border: '#D9D1C5',
+    field: '#8E8479',
     text: '#1C1916', dim: '#3A342E', muted: '#6E655C',
     accent: '#C8641F', accentDeep: '#C8641F', onAccent: '#1A120B', accentText: '#9C4C16',
     on: '#C8641F', strong: '#1C1916', thumb: '#FFFFFF', fill: '#6E655C',
