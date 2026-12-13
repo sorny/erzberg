@@ -530,12 +530,18 @@ Exports take the source file name: `graz.tif` gives `graz.svg`, `graz.png`,
   a line sample for each layer in its own ink. The Layers group takes its own title,
   or none. Each sample has a name field, a switch, and a grip to drag it into a new order. It shows only what is on screen, and
   it moves clear of the other marks. It is drawn in the viewport, the PNG and the SVG.
-- **Preflight** reports the stroke count, pen count, ink length, pen-up travel
-  and an estimated plot time. *Plotter speed* sets the pen-down speed, the
-  pen-up speed and the lift time that the estimate uses.
-- **Output › Plot** holds the sheet width, the pen tip, the stroke order, the
-  clean-up and Preflight. Output › Export writes the files.
-- **Layers** (Plot) arranges the SVG by layer or by ink. By ink gives one top
+- **Plot view** (`P`) shows the sheet as the plotter will draw it: the SVG
+  itself, in the pens' colours and line widths. It holds every plot setting.
+  *Plot with pens* maps each ink to a pen from your library, with its
+  measured line width, tap size, speed and solid point. The SVG then has one
+  layer per pen, labelled with its slot, speed and width (`03 · #16161a · 10 cm/s · 0.30 mm ·
+  Fineliner 0.3 black`), dots as single taps, and areas hatched from the
+  pen's solid point. → [Plotting](docs/Plotting.md)
+- **Result** (plot view) reports the stroke count, pen count, ink length,
+  pen-up travel and an estimated plot time, per pen when pens are on.
+  *Plotter* sets the pen-down speed, the pen-up speed and the lift time that
+  the estimate uses.
+- **Layers** (plot view) arranges the SVG by layer or by ink. By ink gives one top
   layer per ink, with the pen layers of that ink inside it, so a plotter that
   plots by layer changes the pen once per ink. A layer at opacity 0 is not written.
 - **Plotter order** re-orders strokes inside each pen layer. It enters a closed
@@ -554,8 +560,8 @@ Exports take the source file name: `graz.tif` gives `graz.svg`, `graz.png`,
   18 m of 66 m.
 - **Passes** draws every stroke 2 to 4 times, back and forth with the pen down,
   for a light ink.
-- **Recommended values** runs Preflight and sets the order and the clean-up from
-  the pen tip: simplify a sixth of the tip, join gap and dedupe half, min length
+- **Recommended values** reads the strokes of the sheet and sets the order and
+  the clean-up from the pen tip, or the finest pen when pens are on: simplify a sixth of the tip, join gap and dedupe half, min length
   and hatch pitch the tip. Passes stay as they are. If short strokes carry more than 2% of the ink, as in
   hachures, min length stays off.
 - **Pen preview** draws every line on screen at the pen tip's width on paper,
@@ -593,6 +599,7 @@ Exports take the source file name: `graz.tif` gives `graz.svg`, `graz.png`,
 | `/` | Find a control |
 | `[` `]` | Previous or next stage |
 | `1` | Export SVG. The other files have buttons under Output › Other files. |
+| `P` | Open or close the plot view |
 | `⌘Z` / `Ctrl+Z` | Undo |
 | `⌘⇧Z` / `Ctrl+Y` | Redo |
 | `?` | Show this table in the app |
@@ -649,6 +656,7 @@ Inside a text box, `⌘Z` belongs to the browser. A slider drag is one undo step
 - [Land cover](docs/Land-Cover.md)
 - [Masks and satellite imagery](docs/Masks.md)
 - [Murmurations](docs/Murmurations.md)
+- [Plotting: the plot view, pens and hatch](docs/Plotting.md)
 - [Soundscapes](docs/Soundscapes.md)
 - [Changelog](CHANGELOG.md)
 

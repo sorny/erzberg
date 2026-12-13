@@ -132,6 +132,12 @@ describe('the table against the panel source', () => {
         }
       }
     }
+    // The Plot section opens the plot view, and the view draws its controls.
+    // It is one file with no sections, so all of it is the Plot section's.
+    const view = readFileSync('src/components/PlotView.jsx', 'utf8')
+    for (const m of view.matchAll(/\b([A-Za-z][A-Za-z0-9]*)\b/g)) {
+      if (known.has(m[1])) (out['Plot'] ??= new Set()).add(m[1])
+    }
     return out
   })()
 

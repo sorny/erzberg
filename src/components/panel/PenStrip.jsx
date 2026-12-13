@@ -1,6 +1,7 @@
 /**
- * The pens, under the SVG button: one row per Inkscape layer the file will
- * hold, with its ink.
+ * The inks, under the SVG button: one row per Inkscape layer the file will
+ * hold, with its ink. With Plot with pens on, each row also names the pen
+ * the plot view maps it to, because the file is then grouped by pen.
  *
  * The plot's two deciding facts — how many pens, and which colours — used to
  * appear only after Preflight, and the switch that changes every ink in the
@@ -11,6 +12,7 @@
  */
 import { MODE_LABEL } from '../../utils/drawModes'
 import { MAX_SWATCHES, modeOf, penLine } from '../../utils/pens'
+import { penOfInk, penOfLayer } from '../../utils/penLibrary'
 import { BORDER, Btn, DIM, MONO, MUTED, WARN } from './ui'
 
 /** One ink, drawn as a chip. */
@@ -111,7 +113,15 @@ function faintOnPaper(rows, paper) {
   })
 }
 
-export function PenStrip({ pens, style, onOneInk, onOpenMark }) {
+/** The pen names a row plots with, with pens on: one, or one per ink. */
+function pensOfRow(row, penMode) {
+  if (row.kind === 'mixed' || row.kind === 'line') {
+    return [penOfLayer(row.id, row.inks[0], penMode.map, penMode.library)?.name].filter(Boolean)
+  }
+  return [...new Set(row.inks.map((h) => penOfInk(h, penMode.map, penMode.library)?.name).filter(Boolean))]
+}
+
+export function PenStrip({ pens, style, onOneInk, onOpenMark, penMode = null }) {
   const { rows } = pens
   const mixed = mixedMarks(rows, style)
   // Against the base colour, gradient or not: a gradient starts from it.
@@ -120,7 +130,7 @@ export function PenStrip({ pens, style, onOneInk, onOpenMark }) {
   return (
     <div data-testid="pen-strip" style={{ marginTop:8 }}>
       <div style={{ display:'flex', alignItems:'baseline', gap:8, marginBottom:4 }}>
-        <span style={{ fontSize:11, color: DIM, fontWeight:600, flexShrink:0 }}>Pens</span>
+        <span style={{ fontSize:11, color: DIM, fontWeight:600, flexShrink:0 }}>Inks</span>
         <span data-testid="pen-strip-count" style={{ flex:1, textAlign:'right', fontSize:11, color: MUTED, fontFamily: MONO, fontVariantNumeric:'tabular-nums' }}>
           {penLine(pens)}
         </span>
@@ -128,7 +138,7 @@ export function PenStrip({ pens, style, onOneInk, onOpenMark }) {
       {rows.length === 0 ? (
         <div style={{ fontSize:11, color: MUTED }}>No mark is drawing, so the file holds no pen layer.</div>
       ) : (
-        <ul data-testid="pen-strip-rows" aria-label="Pen layers in the SVG" style={{
+        <ul data-testid="pen-strip-rows" aria-label={penMode ? 'Layers in the SVG and their pens' : 'Layers in the SVG and their inks'} style={{
           listStyle:'none', margin:0, padding:0,
           // Land cover and Landforms bring a layer per ink; past eight rows the
           // list scrolls instead of pushing the other files off the screen.
@@ -144,8 +154,13 @@ export function PenStrip({ pens, style, onOneInk, onOpenMark }) {
               <span aria-hidden="true" title={row.name} style={{ fontSize:11, color: DIM, flex:1, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>
                 {row.name}
               </span>
-              <span aria-hidden="true" style={{ fontSize:10, color: MUTED, fontFamily: MONO, fontVariantNumeric:'tabular-nums', flexShrink:0 }}>
-                {readoutOf(row, inks)}
+              <span aria-hidden="true" data-testid={penMode ? 'pen-strip-pen' : undefined}
+                title={penMode ? pensOfRow(row, penMode).join(', ') : undefined}
+                style={{ fontSize:10, color: MUTED, fontFamily: MONO, fontVariantNumeric:'tabular-nums', flexShrink:1, minWidth:0,
+                  overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', maxWidth:'60%' }}>
+                {penMode
+                  ? (() => { const n = pensOfRow(row, penMode); return n.length > 1 ? `${n.length} pens` : `→ ${n[0] ?? 'no pen'}` })()
+                  : readoutOf(row, inks)}
               </span>
             </li>
           ))}

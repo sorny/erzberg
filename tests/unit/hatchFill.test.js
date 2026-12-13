@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hatchLoops, hatchPlan, inkLightness } from '../../src/utils/hatchFill'
+import { hatchLoops, hatchPlan, inkLightness, hatchRuns } from '../../src/utils/hatchFill'
 
 const square = (x, y, s) => [x, y, x + s, y, x + s, y + s, x, y + s]
 
@@ -56,5 +56,39 @@ describe('hatchPlan', () => {
   it('measures lightness perceptually', () => {
     expect(inkLightness('#777777')).toBeGreaterThan(0.45)
     expect(inkLightness('#777777')).toBeLessThan(0.55)
+  })
+})
+
+describe('hatchRuns', () => {
+  const square = [[0, 0, 100, 0, 100, 100, 0, 100]]
+  const C = [[0, 0, 100, 0, 100, 20, 30, 20, 30, 80, 100, 80, 100, 100, 0, 100]]
+  const ring = [[0, 0, 100, 0, 100, 100, 0, 100], [30, 30, 30, 70, 70, 70, 70, 30]]
+
+  it('without a link draws the same lines as the plain hatch', () => {
+    const r = hatchRuns(square, 2, 0, 0)
+    expect(r.runs).toHaveLength(hatchLoops(square, 2, 0).strokes)
+    expect(r.ink).toBeCloseTo(hatchLoops(square, 2, 0).ink, 6)
+  })
+
+  it('joins a square into one meander along its edge', () => {
+    expect(hatchRuns(square, 2, 0, 6).runs).toHaveLength(1)
+    expect(hatchRuns(square, 2, 30, 6).runs.length).toBeLessThanOrEqual(2)
+  })
+
+  it('keeps a concave area and a hole to a few strokes, and never steps outside', () => {
+    for (const [shape, angle] of [[C, 0], [C, 45], [ring, 0], [ring, 45]]) {
+      const r = hatchRuns(shape, 2, angle, 6)
+      expect(r.runs.length).toBeLessThanOrEqual(4)
+      // Every step between two lines has its middle inside the area or on its edge.
+      for (const { pts } of r.runs) {
+        for (let i = 2; i + 2 < pts.length; i += 4) {
+          const mx = (pts[i] + pts[i + 2]) / 2, my = (pts[i + 1] + pts[i + 3]) / 2
+          const inHole = shape === ring && mx > 30.5 && mx < 69.5 && my > 30.5 && my < 69.5
+          const inNotch = shape === C && mx > 30.5 && my > 20.5 && my < 79.5
+          expect(inHole || inNotch).toBe(false)
+        }
+      }
+      expect(r.ink).toBeCloseTo(hatchLoops(shape, 2, angle).ink, 3)
+    }
   })
 })

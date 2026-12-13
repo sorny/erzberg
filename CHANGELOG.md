@@ -5,6 +5,87 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.87.0] — 2026-12-13
+
+### Added
+
+- The plot view (`P`, or *Output › Plot › Open plot view*) shows the sheet
+  as the plotter will draw it. It is the SVG that the SVG button saves, built
+  as a string and shown as an image. It builds again half a second after a
+  change. While it is open, it takes the place of the panel. A change fades
+  the old sheet at once and shows *Updating the sheet…* until the new one is
+  ready.
+- *Plot with pens* maps each ink to a real pen from a pen library. Each pen
+  has its measured line width, tap size, speed and solid point. The library
+  starts with six generic pens, which you replace with your own.
+  An ink without a pen set by hand takes the nearest pen by colour. Pens
+  within ΔE 10 count as one colour, and the first in the library wins.
+- With pens, the SVG has one top layer per pen, labelled with slot, ink, speed and width:
+  `03 · #16161a · 10 cm/s · 0.30 mm · Fineliner 0.3 black`. The number is
+  the carousel slot. You can set it in the view.
+- With pens, areas are hatched from the pen. An area in the pen's own colour
+  is hatched at line width ÷ solid point. A lighter area is hatched more
+  openly, and areas darker than half tone are cross-hatched. The view gives
+  the pitch and the tone of each area ink.
+- With pens, dots are taps (`M x,y h0`) in the pen's tap size, and not
+  circles. A plotter draws a circle as its outline.
+- The view gives the time per pen, at that pen's speed, and a list of what
+  will not plot as shown. The list covers text that is not in the Line font,
+  fills, circles, multicolour layers, slot clashes and faint pens.
+- *Paper* in the plot view gives real sheets: A5 to A2, US Letter, Legal and
+  Tabloid, with orientation and a margin in mm. A size sets the paper frame's
+  shape and the sheet width together, so A4 portrait is a 210 × 297 mm page.
+- With pens, the scale bar, the north arrow and the legend plot too: each goes
+  into the layer of its ink's pen, at that pen's width, and filled blocks are
+  hatched.
+- *Recommended values* fits the clean-up to each pen: join gap at the line
+  width, dedupe at half of it, simplify at a sixth, and min length at the
+  width unless a layer's short strokes are its drawing. Each layer is cleaned
+  for its own pen, and the view lists the values per pen.
+- With the clean-up on, a pen's layers form one route: each layer's plotter
+  order starts where the pen stopped, and a line two of its layers draw is
+  drawn once.
+- With the clean-up on, a hatched area is one meander: its hatch lines join
+  along the edge, and its outline runs into the hatch. On the Watershed plate
+  with one pen, the strokes went from 56,430 to 17,411 and the time from 127
+  to 47 minutes.
+- *Export setup* and *Import setup* in the plot view save and load the
+  plotter values and the pen library as one JSON file, to keep your own
+  setup out of the repository and to move it to another browser.
+- *Measure screen* in the plot view: hold a ruler or a bank card to the
+  screen once, and 1:1 shows the sheet at real size. The measure is kept for
+  that screen, at any browser zoom. The status line gives the percentage of
+  real size.
+- Fixed: *Fit* and *1:1* in the plot view did nothing on a mouse click,
+  because the press started a drag of the sheet.
+- With pens on, the plot view draws every stroke on its own, so the same ink
+  gets darker where it crosses itself, overlaps, or is drawn again with Passes.
+- A check box per pen in Carousel leaves that pen out of the sheet, the file
+  and the totals. The pen keeps its slot, so you can plot one pen at a time.
+- The plot view shows every layer at full ink, as a pen draws it, and the
+  inks mix as transparent ink does: red over green turns dark brown. With
+  pens on, the file writes pen layers at opacity 1. *Will not plot as shown*
+  lists the layers set lighter than full ink.
+- docs/Plotting.md.
+
+### Changed
+
+- Every plot setting moved from *Output › Plot* into the plot view: sheet
+  width, Recommended values, As drawn, layers, plotter order, the clean-up,
+  passes, the area fill and the plotter speeds. *Pen preview* stays in
+  *Output › Plot*, because it changes the 3D viewport.
+- Recommended values reads the strokes of the sheet in the view, instead of
+  running two preflights.
+- Pen-up speed, lift time and pen-down speed belong to the plotter now, not
+  to the plate. The browser keeps them for every plate, and they open on
+  typical values: 0.1 s per lift, 400 mm/s pen-up, 100 mm/s pen-down. You
+  can name the plotter.
+- With pens on, *Pen preview* draws each ink at its own pen's width, and
+  *Pen tip* is hidden.
+- Under the SVG button, the strip is called *Inks*. With pens on, each row
+  names its pen. The paper line under it opens the plot view.
+- The carousel list in the plot view shows each pen's full name.
+
 ## [1.86.2] — 2026-12-07
 
 ### Changed

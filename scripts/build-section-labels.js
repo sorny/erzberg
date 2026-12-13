@@ -29,6 +29,14 @@ export const SOURCES = [
   'src/components/panel/ErosionSection.jsx',
   'src/components/panel/TextSection.jsx',
 ]
+/**
+ * Views that hold a section's controls outside the panel, read whole as that
+ * section: the Plot section opens the plot view, and the view draws its
+ * controls, so a search for "carriage" still finds Plot.
+ */
+export const VIEWS = {
+  'src/components/PlotView.jsx': 'Plot',
+}
 export const OUT = 'src/components/panel/sectionLabels.js'
 
 /** `{ title: 'label label …' }` for every section in one source text. */
@@ -103,6 +111,14 @@ export function buildModule() {
     const labels = labelsIn(src)
     Object.assign(all, labels)
     Object.assign(help, helpIn(src, labels))
+  }
+  const merge = (a, b) => [...new Set([...(a?.split(' ') ?? []), ...(b?.split(' ') ?? [])])].filter(Boolean)
+  for (const [f, title] of Object.entries(VIEWS)) {
+    const src = `<Section title="${title}">${readFileSync(resolve(ROOT, f), 'utf8')}</Section>`
+    const labels = labelsIn(src)
+    all[title] = merge(all[title], labels[title]).join(' ')
+    const have = new Set(all[title].split(' '))
+    help[title] = merge(help[title], helpIn(src, labels)[title]).filter((w) => !have.has(w)).sort().join(' ')
   }
   const rows = Object.keys(all).sort().map((t) => `  ${JSON.stringify(t)}: ${JSON.stringify(all[t])},`)
   const helpRows = Object.keys(help).sort().map((t) => `  ${JSON.stringify(t)}: ${JSON.stringify(help[t])},`)

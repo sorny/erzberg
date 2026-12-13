@@ -44,8 +44,9 @@ import { isDarkBackground } from './colorUtils'
 import { screenInk, screenInkHex } from './screenInk'
 import { traceAreaRings } from './areaRings'
 import { makePacer, makeReporter, CANCELLED, STRIDE } from './pacing'
-import { bridgeRuns, dedupeRuns, dropShortRuns, multipassRuns, orderRuns, reloopRuns, routeStats, simplifyRuns } from './penRoute'
-import { hatchLoops, hatchPlan, inkLightness } from './hatchFill'
+import { bridgeRuns, cleanupFor, dedupeRuns, dropShortRuns, multipassRuns, orderRuns, reloopRuns, routeStats, runLength, simplifyRuns } from './penRoute'
+import { hatchLoops, hatchPlan, hatchRuns, inkLightness, penHatchPlan, ringsIntoHatch } from './hatchFill'
+import { penOfInk, slotsOf } from './penLibrary'
 import { MODE_LABEL } from './drawModes'
 import { MAX_SPLIT_INKS } from './pens'
 import { FAMILIES } from '../components/panel/markFamilies'
@@ -247,13 +248,14 @@ function layerWriter(pxPerMm, start = 0) {
   const mm = (swPx) => (swPx / pxPerMm).toFixed(2)
   const penWidth = (swPx) => `${mm(swPx)} mm`
   const inkWord = (inks) => (inks.length === 1 ? inks[0] : inks.length > 1 ? `${inks.length} inks` : null)
-  const docLayer = (id, name, body, { inks = [], swPx = null, pen = false, desc = '' } = {}) => {
+  const docLayer = (id, name, body, { inks = [], swPx = null, pen = false, penId = null, desc = '' } = {}) => {
     // A land cover part already ends in its ink: `Pillars · Forest #228833`.
     const ink = inks.length === 1 && String(name).endsWith(inks[0]) ? null : inkWord(inks)
     const label = [String(++no).padStart(2, '0'), name, ink, swPx != null ? penWidth(swPx) : null]
       .filter(Boolean).join(' · ')
     const facts = (inks.length === 1 ? ` data-ink="${inks[0]}"` : '') +
-      (pen && swPx != null ? ` data-pen-mm="${mm(swPx)}"` : '')
+      (pen && swPx != null ? ` data-pen-mm="${mm(swPx)}"` : '') +
+      (penId ? ` data-pen="${xmlAttr(penId)}"` : '')
     return `<g id="layer-${id}" inkscape:groupmode="layer" inkscape:label="${xmlAttr(label)}"${facts} data-name="${xmlAttr(name)}">` +
       `<title>${xmlText(label)}</title>${desc ? `<desc>${xmlText(desc)}</desc>` : ''}${body}</g>`
   }
@@ -542,9 +544,23 @@ async function runExport({
   // Ink another stroke of the layer already drew, within this many mm, is left
   // out; and each stroke is drawn this many times. See dedupeRuns, multipassRuns.
   dedupeMm = 0, passes = 1,
+  // 'pen' fits the clean-up to each layer's pen (`cleanupFor`) instead of the
+  // values above; `penTipMm` is the pen when no pen library is in use.
+  cleanup = 'custom', penTipMm = 0.3,
   // Filled areas as hatch strokes instead of fills. The pitch is millimetres on
   // paper, so it needs the sheet width to become page units. See hatchFill.js.
   areaFill = 'solid', hatchPitchMm = 0.8, hatchAngle = 45, sheetMm = 297,
+  /*
+   * Real pens. `{ library, map, slots, cross }`: the pen library, ink → pen id
+   * (`layer:<id>` for a layer in many inks), pen id → carousel slot, and the
+   * cross-hatch rule. With pens every layer is drawn in its pen's colour and
+   * width, areas are hatched from the pen's solid point, dots are taps, and
+   * the file has one top layer per pen, numbered with its slot. See
+   * `penTree` and docs/Plotting.md. Null writes the plate's own inks.
+   */
+  pens = null,
+  // 'download' writes the file; 'string' returns `{ svg, stats }` for the plot view.
+  output = 'download',
   /*
    * Anaglyph. `eye` is a world-space offset applied before the camera, which is
    * a real eye separation under a perspective camera: a near mark moves further
@@ -1501,13 +1517,101 @@ async function runExport({
   // `lengthsMm` is every solid stroke's length on paper before the clean-up,
   // which the panel's Recommended values read to tell strays from dots.
   const plot = { ink: 0, travelAsBuilt: 0, travelOrdered: 0, strokes: 0, pens: 0, dashed: false,
-                 dropped: 0, joined: 0, dedupedPx: 0, lengthsMm: [] }
+                 dropped: 0, joined: 0, dedupedPx: 0, lengthsMm: [], taps: 0, byPen: {} }
   // The clean-up tolerances in export pixels, through the sheet width.
   const strokePxPerMm = vw / Math.max(1, sheetMm)
   const simplifyPx = (simplifyMm ?? 0) * strokePxPerMm
   const minLengthPx = (minLengthMm ?? 0) * strokePxPerMm
   const joinGapPx = (joinGapMm ?? 0) * strokePxPerMm
   const dedupePx = (dedupeMm ?? 0) * strokePxPerMm
+  // Fitted to each pen, the tolerances are worked out per layer from its pen
+  // and its own strokes, in `routeRuns`.
+  const fitPens = cleanup === 'pen'
+  const anyCleanup = fitPens || simplifyPx > 0 || minLengthPx > 0 || joinGapPx > 0 || dedupePx > 0
+
+  /*
+   * One route per pen. The plotter draws a pen's layers one after the other,
+   * so each layer's plotter order starts where the pen stopped in the layer
+   * before it, and the step between them counts as travel. Without pens the
+   * file plots layer by layer (or ink by ink), so the route runs through it in
+   * that order. A pen also keeps one dedupe grid, so a line that two of its
+   * layers draw is drawn once.
+   */
+  const routes = new Map()
+  const routeOf = (key) => {
+    if (!routes.has(key)) routes.set(key, { built: null, ordered: null, grids: new Map() })
+    return routes.get(key)
+  }
+  const ends = (runs) => {
+    const last = runs[runs.length - 1]?.pts
+    return last ? { x: last[last.length - 2], y: last[last.length - 1] } : null
+  }
+  const hop = (from, runs) => (from && runs[0] ? Math.hypot(runs[0].pts[0] - from.x, runs[0].pts[1] - from.y) : 0)
+
+  /*
+   * The strokes of one pen layer, as the plotter will draw them: dedupe, then
+   * join, min length and simplify, in plotter order when it is on, and the
+   * passes last. `penMm` is the layer's pen, for the fitted clean-up; `measure`
+   * collects the stroke lengths the plot view's numbers read.
+   */
+  const routeRuns = (raw, { key, penMm, measure = false }) => {
+    let lengths = null
+    if (measure || fitPens) {
+      lengths = []
+      for (const r of bridgeRuns(orderRuns(raw), CONNECT_EPS).runs) lengths.push(runLength(r.pts) / strokePxPerMm)
+      if (measure && (measureOnly || output === 'string')) for (const l of lengths) plot.lengthsMm.push(l)
+    }
+    const fit = fitPens ? cleanupFor(penMm, lengths) : null
+    const tol = fit
+      ? { simplify: fit.simplifyMm * strokePxPerMm, minLength: fit.minLengthMm * strokePxPerMm,
+          joinGap: fit.joinGapMm * strokePxPerMm, dedupe: fit.dedupeMm * strokePxPerMm }
+      : { simplify: simplifyPx, minLength: minLengthPx, joinGap: joinGapPx, dedupe: dedupePx }
+    // Joined first, so min length judges whole strokes and not the pieces
+    // a contour is built from. Simplify last, on what will be written.
+    const clean = (runs) => {
+      const joined = bridgeRuns(runs, tol.joinGap)
+      const short = dropShortRuns(joined.runs, tol.minLength)
+      return { runs: simplifyRuns(short.runs, tol.simplify), joined: joined.joined, dropped: short.dropped }
+    }
+    const route = routeOf(key)
+    // A pen shares its dedupe grid across its layers; without pens each layer
+    // keeps its own, because two layers may be two pens.
+    const grid = pens && tol.dedupe > 0
+      ? (route.grids.get(tol.dedupe) ?? route.grids.set(tol.dedupe, new Map()).get(tol.dedupe))
+      : null
+    // Dedupe before anything else: the passes after it then never see ink
+    // that is drawn twice. It keeps the first stroke, so it reads the order
+    // the layer was built in, whichever order is written.
+    // A cut inside a stroke must save more than 2 mm, the ink of a fraction of a lift.
+    const deduped = dedupeRuns(raw, tol.dedupe, 2 * strokePxPerMm, grid)
+    plot.dedupedPx += deduped.removed
+    const asBuiltRuns = clean(deduped.runs)
+    const asBuilt = routeStats(asBuiltRuns.runs)
+    plot.ink += asBuilt.ink
+    plot.travelAsBuilt += asBuilt.travel + hop(route.built, asBuiltRuns.runs)
+    route.built = ends(asBuiltRuns.runs) ?? route.built
+    // The optimised figure costs a pass of its own, so it is computed when
+    // it is going to be used — either because the export is taking it, or
+    // because a preflight asked what it would be worth.
+    const wantOrder = penOrder || measureOnly || output === 'string'
+    const ordered = wantOrder
+      ? clean(reloopRuns(orderRuns(deduped.runs, route.ordered), CONNECT_EPS, route.ordered))
+      : asBuiltRuns
+    plot.travelOrdered += wantOrder ? routeStats(ordered.runs).travel + hop(route.ordered, ordered.runs) : asBuilt.travel
+    if (wantOrder) route.ordered = ends(ordered.runs) ?? route.ordered
+    const chosen = penOrder ? ordered : asBuiltRuns
+    // Passes go on last, on the strokes as written: the ink grows by their
+    // number, the lifts do not.
+    const written = passes > 1 ? { ...chosen, runs: multipassRuns(chosen.runs, passes) } : chosen
+    if (passes > 1) plot.ink += asBuilt.ink * (Math.round(passes) - 1)
+    plot.strokes += written.runs.length
+    plot.joined += written.joined
+    plot.dropped += written.dropped
+    return written.runs
+  }
+  // The route a layer belongs to: its pen, else its ink when the file is
+  // grouped by ink, else the one route through the file.
+  const routeKey = (pen, ink) => (pen ? `pen:${pen.id}` : groupBy === 'ink' && ink ? `ink:${ink}` : 'file')
 
   /*
    * The layer list is the plot's legend, so each label says what the pen is
@@ -1517,8 +1621,43 @@ async function runExport({
    * `<title>` and `<desc>` are what an editor's object panel shows.
    */
   const { docLayer, penWidth, count } = layerWriter(strokePxPerMm)
+  /*
+   * Real pens, when the plot view maps them. `penOf` is the pen an ink plots
+   * with; a layer in many inks has one pen of its own, mapped by its id.
+   */
+  const penOf = pens ? (hex) => penOfInk(hex, pens.map, pens.library) : null
+  const penOfPart = (layerId, part) => {
+    if (!penOf) return null
+    if (part.one) return penOf(part.one)
+    const id = pens.map?.[`layer:${layerId}`]
+    return (id && pens.library.find((q) => q.id === id)) || penOf(part.inks?.[0] ?? '#000000')
+  }
+  const penPx = (mm) => mm * strokePxPerMm
+  // A pen cannot draw a line lighter: its ink goes down at full strength, so a
+  // pen layer is written at opacity 1. The layers set lighter are listed, so
+  // the plot view can say which ones plot darker than they look on screen.
+  const lighter = new Map()
+  const penOpacity = (opacity, name, pen) => {
+    if (opacity < 0.995) lighter.set(name, Math.min(lighter.get(name) ?? 1, opacity))
+    return pen ? 1 : opacity
+  }
+  // What has been drawn so far, so a layer can say what it added.
+  const tally = () => ({ ink: plot.ink, strokes: plot.strokes, taps: plot.taps,
+    travel: penOrder ? plot.travelOrdered : plot.travelAsBuilt,
+    asBuilt: plot.travelAsBuilt, ordered: plot.travelOrdered })
+  const since = (t0) => {
+    const now = tally()
+    return { inkPx: now.ink - t0.ink, strokes: now.strokes - t0.strokes, taps: now.taps - t0.taps, travelPx: now.travel - t0.travel,
+      asBuiltPx: now.asBuilt - t0.asBuilt, orderedPx: now.ordered - t0.ordered }
+  }
   const penLayer = (id, name, body, facts = {}) => {
     plot.pens++
+    if (facts.penId) {
+      const b = plot.byPen[facts.penId] ??= { ink: 0, travel: 0, strokes: 0, taps: 0, asBuilt: 0, ordered: 0 }
+      b.ink += facts.inkPx ?? 0; b.travel += facts.travelPx ?? 0
+      b.strokes += facts.strokes ?? 0; b.taps += facts.taps ?? 0
+      b.asBuilt += facts.asBuiltPx ?? 0; b.ordered += facts.orderedPx ?? 0
+    }
     return docLayer(id, name, body, { pen: true, ...facts })
   }
   /*
@@ -1573,6 +1712,72 @@ async function runExport({
     })
   }
 
+  /*
+   * Taps, as one pen layer's body. Ordered nearest first when plotter order is
+   * on, and then marked `data-sorted`, so the plotter driver keeps the order. Written in
+   * paths of a few hundred subpaths: one path of forty thousand is slow to
+   * open in an editor.
+   */
+  const TAPS_PER_PATH = 500
+  const tapBody = async (raw, pen, opacity) => {
+    const wantOrder = penOrder || measureOnly || output === 'string'
+    // Taps continue the pen's route like its strokes do.
+    const route = routeOf(routeKey(pen))
+    const ordered = wantOrder ? orderRuns(raw, route.ordered) : raw
+    plot.travelAsBuilt += routeStats(raw).travel + hop(route.built, raw)
+    plot.travelOrdered += wantOrder ? routeStats(ordered).travel + hop(route.ordered, ordered) : routeStats(raw).travel
+    route.built = ends(raw) ?? route.built
+    if (wantOrder) route.ordered = ends(ordered) ?? route.ordered
+    const taps = penOrder ? ordered : raw
+    plot.strokes += taps.length
+    plot.taps += taps.length
+    const subs = await mapPaced(taps, ({ pts }) => `M${(pts[0] - vx).toFixed(1)},${(pts[1] - vy).toFixed(1)}h0`)
+    let paths = ''
+    for (let i = 0; i < subs.length; i += TAPS_PER_PATH) paths += `<path d="${subs.slice(i, i + TAPS_PER_PATH).join('')}"/>`
+    return `<g fill="none" stroke="${pen.color}" stroke-width="${penPx(pen.dot).toFixed(3)}" stroke-linecap="round" ` +
+      `opacity="${opacity}"${penOrder ? ' data-sorted="1"' : ''}>${paths}</g>`
+  }
+
+  /*
+   * A hatched area ink as routed strokes: each ring closed, then the hatch as
+   * meanders, all through `routeRuns`. A ring the clean-up kept whole is
+   * written closed; everything else is open subpaths, a few hundred a path.
+   */
+  const HATCH_SUBPATHS = 500
+  const hatchedEls = async (g, plan, pen) => {
+    const raw = []
+    for (const { loops } of g.paths) {
+      const rings = loops.filter((pts) => pts.length >= 6)
+      if (!plan) { for (const pts of rings) raw.push({ pts: [...pts, pts[0], pts[1]] }); continue }
+      // Lines of one area join along its edge up to three pitches apart, and
+      // with a clean-up each outline runs on into a meander: one lift, not two.
+      const link = anyCleanup ? 3 * plan.pitch : 0
+      const hatch = []
+      for (const angle of plan.cross ? [hatchAngle, hatchAngle + 90] : [hatchAngle]) {
+        for (const r of hatchRuns(rings, plan.pitch, angle, link).runs) hatch.push(r)
+      }
+      if (anyCleanup) for (const r of ringsIntoHatch(rings, hatch, 0.05)) raw.push(r)
+      else {
+        for (const pts of rings) raw.push({ pts: [...pts, pts[0], pts[1]] })
+        for (const r of hatch) raw.push(r)
+      }
+      if (pacer.due()) await pacer.yield()
+    }
+    const runs = routeRuns(raw, { key: routeKey(pen, pen ? null : g.hex), penMm: pen?.width ?? penTipMm })
+    const els = []
+    let open = '', count = 0
+    const flush = () => { if (open) els.push(`<path d="${open}"/>`); open = ''; count = 0 }
+    for (const { pts } of runs) {
+      const n = pts.length
+      const closed = n >= 8 && Math.hypot(pts[0] - pts[n - 2], pts[1] - pts[n - 1]) <= CONNECT_EPS
+      let d = ''
+      for (let k = 0; k < (closed ? n - 2 : n); k += 2) d += `${k === 0 ? 'M' : 'L'}${(pts[k] - vx).toFixed(1)},${(pts[k + 1] - vy).toFixed(1)}`
+      if (closed) { flush(); els.push(`<path d="${d}Z"/>`) } else { open += d; if (++count >= HATCH_SUBPATHS) flush() }
+    }
+    flush()
+    return els
+  }
+
   const layerGroups = []
   for (const layer of svgLayers) {
     const sw        = (layer.weight * 0.5).toFixed(3)
@@ -1582,9 +1787,6 @@ async function runExport({
     // real name, which is the one worth putting on the pen layer.
     const modeLabel = layer.name ?? (layer.id ?? 'Lines').replace(/([A-Z])/g, ' $1').trim()
     const swPx      = layer.weight * 0.5
-    // What one layer adds to the tally, for its own description.
-    const tally = () => ({ ink: plot.ink, strokes: plot.strokes })
-    const since = (t0) => ({ inkPx: plot.ink - t0.ink, strokes: plot.strokes - t0.strokes })
     const inner = []
 
     /*
@@ -1611,7 +1813,8 @@ async function runExport({
        * keeps its own pen layer, and its density follows its contrast with the
        * paper — see `hatchPlan`.
        */
-      const hatched = areaFill === 'hatch'
+      // With pens an area is always hatched: a plotter cannot draw a fill.
+      const hatched = areaFill === 'hatch' || !!pens
       const pxPerMm = vw / Math.max(1, sheetMm)
       /*
        * An anaglyph eye paints every area in its own filter ink, with the
@@ -1623,11 +1826,22 @@ async function runExport({
       const darkPaper = isDarkBackground(bgColor)
       for (const g of layer.groups) {
         const t0 = tally()
-        const plan = hatched ? hatchPlan(g.hex, bgColor, hatchPitchMm * pxPerMm) : null
+        const pen = penOf ? penOf(g.hex) : null
+        // With a pen the pitch follows its width and solid point, and the
+        // area's tone between the paper and the pen's ink (`penHatchPlan`).
+        const penPlan = pen ? penHatchPlan(g.hex, pen, bgColor, pens.cross ?? 'auto') : null
+        const plan = pen
+          ? (penPlan && { pitch: penPlan.pitchMm * pxPerMm, cross: penPlan.cross })
+          : hatched ? hatchPlan(g.hex, bgColor, (fitPens ? penTipMm : hatchPitchMm) * pxPerMm) : null
         const light = inkLightness(g.hex)
-        const ink = eyeInk ?? g.hex
+        const ink = eyeInk ?? pen?.color ?? g.hex
+        const areaSw = pen ? penPx(pen.width).toFixed(3) : sw
         const inkOpacity = eyeInk ? (darkPaper ? light : 1 - light) : 1
-        const els = await mapPaced(g.paths, ({ loops }) => {
+        // With a clean-up or plotter order, a hatched area is strokes like any
+        // other, and an open pen order shows nothing: there is no fill to
+        // cover. Its outlines and its meander hatch then take the route.
+        const routed = hatched && (anyCleanup || penOrder)
+        const els = routed ? await hatchedEls(g, plan, pen) : await mapPaced(g.paths, ({ loops }) => {
           let d = ''
           for (const pts of loops) {
             for (let i = 0; i < pts.length; i += 2) {
@@ -1656,10 +1870,12 @@ async function runExport({
         // A hatch is already a tone, so its strokes take the eye ink at full
         // weight; a fill carries the tone as its opacity.
         const tone = eyeInk && !hatched ? ` fill-opacity="${inkOpacity.toFixed(3)}" stroke-opacity="${inkOpacity.toFixed(3)}"` : ''
-        const facts = { inks: [ink], swPx, opacity: layer.opacity, ...since(t0) }
+        const areaOpacity = penOpacity(layer.opacity, modeLabel, pen)
+        const facts = { inks: [pen ? g.hex : ink], swPx: pen ? penPx(pen.width) : swPx, penId: pen?.id,
+          opacity: areaOpacity, ...since(t0) }
         layerGroups.push(penLayer(`${modeId}-ink-${no}`, `${modeLabel} · ink ${no}`,
-          `<g fill="${fill}" fill-rule="evenodd" stroke="${ink}" stroke-width="${sw}"${tone} ` +
-          `stroke-linejoin="round" stroke-linecap="round" opacity="${layer.opacity}">${els.join('')}</g>`,
+          `<g fill="${fill}" fill-rule="evenodd" stroke="${ink}" stroke-width="${areaSw}"${tone} ` +
+          `stroke-linejoin="round" stroke-linecap="round" opacity="${areaOpacity}">${els.join('')}</g>`,
           { ...facts, desc: describe(layer.id, hatched ? 'hatch' : 'areas', facts) }))
       }
       continue
@@ -1667,6 +1883,8 @@ async function runExport({
 
     if (layer.isText) {
       const st = layer.style ?? {}
+      const pen = penOf ? penOf(layer.color) : null
+      const textSwPx = pen ? penPx(pen.width) : layer.weight * 0.5
       // font-size 1 with the em box carried in the matrix: the transform is the
       // projection, so a perspective label keeps its foreshortening without the
       // size having to be computed twice.
@@ -1679,19 +1897,20 @@ async function runExport({
         const scale = Math.hypot(r.a, r.b) || 1
         return `<text transform="matrix(${r.a.toFixed(4)} ${r.b.toFixed(4)} ${r.c.toFixed(4)} ${r.d.toFixed(4)} ` +
           `${(r.e - vx).toFixed(2)} ${(r.f - vy).toFixed(2)})" ` +
-          `font-size="1" stroke-width="${(layer.weight * 0.5 / scale).toPrecision(4)}" ` +
+          `font-size="1" stroke-width="${(textSwPx / scale).toPrecision(4)}" ` +
           `text-anchor="${r.anchor}" xml:space="preserve">${xmlText(r.text)}</text>`
       })
       // Stroked and unfilled, like every other layer here — this is a line-art
       // format and the paths these replace were the glyph outlines, drawn in the
       // label's own ink. Filling instead would silently discard the stroke
       // colour and weight, and would export a stroke-only label as a solid.
+      const textOpacity = penOpacity(layer.opacity, modeLabel, pen)
       inner.push(
-        `<g fill="none" stroke="${layer.color}" stroke-width="${sw}" ` +
-        `opacity="${layer.opacity}" stroke-linecap="round" stroke-linejoin="round" ` +
+        `<g fill="none" stroke="${pen?.color ?? layer.color}" stroke-width="${textSwPx.toFixed(3)}" ` +
+        `opacity="${textOpacity}" stroke-linecap="round" stroke-linejoin="round" ` +
         `font-family="${xmlAttr(st.family ?? 'Space Mono')}, monospace" ` +
         `font-weight="${st.weight ?? 400}" font-style="${st.style ?? 'normal'}">${els.join('')}</g>`)
-      const facts = { inks: [layer.color], swPx, opacity: layer.opacity }
+      const facts = { inks: [layer.color], swPx: textSwPx, penId: pen?.id, opacity: textOpacity }
       const runs = layer.runs.length === 1 ? 'One run' : `${layer.runs.length.toLocaleString('en-US')} runs`
       layerGroups.push(penLayer(modeId, modeLabel, inner.join(''),
         { ...facts, desc: `${describe(layer.id, 'text', facts)} ${runs} of type in ${st.family ?? 'Space Mono'}.` }))
@@ -1704,8 +1923,21 @@ async function runExport({
       // is the pen width the label gives.
       const dotPens = async (dots, id, name, kind, opacity) => {
         for (const part of inkParts(dots, (d) => d.fill)) {
+          const pen = penOfPart(layer.id, part)
+          if (pen) {
+            // A pen draws a dot as one tap: a zero-length path, which the plotter driver
+            // plots as a pen-down and a lift. A circle would plot its outline.
+            const t0 = tally()
+            const full = penOpacity(opacity, name, pen)
+            const body = await tapBody(part.items.map(({ cx, cy }) => ({ pts: [cx, cy, cx, cy] })), pen, full)
+            const facts = { inks: part.inks, swPx: penPx(pen.dot), penId: pen.id, opacity: full, ...since(t0) }
+            layerGroups.push(penLayer(id + part.id, name + part.name, body,
+              { ...facts, desc: describe(layer.id, kind, { ...facts, strokes: facts.taps }) }))
+            continue
+          }
           const els = await mapPaced(part.items, ({ cx, cy, fill }) =>
             `<circle cx="${(cx-vx).toFixed(1)}" cy="${(cy-vy).toFixed(1)}" r="${r}"${part.one ? '' : ` fill="${fill}"`}/>`)
+          penOpacity(opacity, name, null)
           const facts = { inks: part.inks, swPx: layer.dotR * 2, opacity, strokes: part.items.length }
           layerGroups.push(penLayer(id + part.id, name + part.name,
             `<g stroke="none"${part.one ? ` fill="${part.one}"` : ''} opacity="${opacity}">${els.join('')}</g>`,
@@ -1756,55 +1988,11 @@ async function runExport({
 
     // `one` is the layer's only ink, written once on the group and not on every
     // element: a third of a one-pen file was the same colour repeated.
-    const buildLineEls = async (segs, one = null) => {
+    const buildLineEls = async (segs, one = null, pen = null) => {
       if (!dashSizes) {
         // Simplify and drop short strokes first: neither depends on the order.
         const raw = await joinRuns(segs)
-        // The strokes a pen would draw, with touching pieces chained: a contour
-        // arrives as hundreds of pieces, and only the chained length says
-        // whether it is a stray. Measured for Recommended values.
-        if (measureOnly) {
-          for (const r of bridgeRuns(orderRuns(raw), CONNECT_EPS).runs) {
-            let len = 0
-            for (let i = 2; i < r.pts.length; i += 2) len += Math.hypot(r.pts[i] - r.pts[i - 2], r.pts[i + 1] - r.pts[i - 1])
-            plot.lengthsMm.push(len / strokePxPerMm)
-          }
-        }
-        // Joined first, so min length judges whole strokes and not the pieces
-        // a contour is built from. Simplify last, on what will be written.
-        const clean = (runs) => {
-          const joined = bridgeRuns(runs, joinGapPx)
-          const short = dropShortRuns(joined.runs, minLengthPx)
-          return { runs: simplifyRuns(short.runs, simplifyPx), joined: joined.joined, dropped: short.dropped }
-        }
-        // Dedupe before anything else: the passes after it then never see ink
-        // that is drawn twice. It keeps the first stroke, so it reads the order
-        // the layer was built in, whichever order is written.
-        // A cut inside a stroke must save more than 2 mm, the ink of a fraction of a lift.
-        const deduped = dedupeRuns(raw, dedupePx, 2 * strokePxPerMm)
-        plot.dedupedPx += deduped.removed
-        const asBuiltRuns = clean(deduped.runs)
-        // What this layer costs a plotter, measured on the strokes that will
-        // actually be written — after the occlusion walk has cut them, after
-        // `joinRuns` has folded the pieces back into whole pen strokes, and
-        // after the clean-up above.
-        const asBuilt = routeStats(asBuiltRuns.runs)
-        plot.ink += asBuilt.ink
-        plot.travelAsBuilt += asBuilt.travel
-        // The optimised figure costs a pass of its own, so it is computed when
-        // it is going to be used — either because the export is taking it, or
-        // because a preflight asked what it would be worth.
-        const wantOrder = penOrder || measureOnly
-        const ordered = wantOrder ? clean(reloopRuns(orderRuns(deduped.runs), CONNECT_EPS)) : asBuiltRuns
-        plot.travelOrdered += wantOrder ? routeStats(ordered.runs).travel : asBuilt.travel
-        const chosen = penOrder ? ordered : asBuiltRuns
-        // Passes go on last, on the strokes as written: the ink grows by their
-        // number, the lifts do not.
-        const written = passes > 1 ? { ...chosen, runs: multipassRuns(chosen.runs, passes) } : chosen
-        if (passes > 1) plot.ink += asBuilt.ink * (Math.round(passes) - 1)
-        plot.strokes += written.runs.length
-        plot.joined += written.joined
-        plot.dropped += written.dropped
+        const written = { runs: routeRuns(raw, { key: routeKey(pen, one), penMm: pen?.width ?? penTipMm, measure: true }) }
         return mapPaced(written.runs, ({ pts, stroke }) => {
           // A run of one is still a `<line>`: it is shorter than the equivalent
           // two-point polyline, and it keeps the element every plotter and
@@ -1824,7 +2012,8 @@ async function runExport({
       // tally counts it as solid and the panel says so: the pieces are built as
       // strings here, and re-measuring them would mean parsing back what was
       // just written.
-      plot.dashed = true
+      // With a pen, round dots are taps and are counted; dashes still are not.
+      if (!(pen && dashSizes.dots)) plot.dashed = true
       /*
        * Round dots: a filled circle at every spacing step along the stroke,
        * phased by the same running offset the dashes use, so they flow evenly
@@ -1841,6 +2030,7 @@ async function runExport({
         segs.forEach((g, i) => { flat[i * 4] = g.x0; flat[i * 4 + 1] = g.y0; flat[i * 4 + 2] = g.x1; flat[i * 4 + 3] = g.y1 })
         const { order, flip, start } = chainSegments(flat, 2, 10)
         const els = []
+        const taps = []
         let carry = 0
         for (let k = 0; k < order.length; k++) {
           if ((k & STRIDE) === 0 && pacer.due()) await pacer.yield()
@@ -1851,10 +2041,13 @@ async function runExport({
           let t = carry
           for (; t <= len; t += step) {
             const u = len > 0 ? t / len : 0
+            if (pen) { const x = ax + (bx - ax) * u, y = ay + (by - ay) * u; taps.push({ pts: [x, y, x, y] }); continue }
             els.push(`<circle cx="${(ax + (bx - ax) * u - vx).toFixed(1)}" cy="${(ay + (by - ay) * u - vy).toFixed(1)}" r="${r}"${one ? '' : ` fill="${g.stroke}"`} stroke="none"/>`)
           }
           carry = t - len
         }
+        // A tap each, in the pen's dot size. The group's width is the dot's.
+        if (pen) return [(await tapBody(taps, pen, 1)).replace(/^<g [^>]*>|<\/g>$/g, '')]
         return els
       }
       const pattern = dashPattern(dashSizes)
@@ -1880,13 +2073,20 @@ async function runExport({
     const linePens = async (segs, id, name, kind, opacity) => {
       for (const part of inkParts(segs, (g) => g.stroke)) {
         const t0 = tally()
-        const els = await buildLineEls(part.items, part.one)
-        // Round dots are filled circles, so their one ink is the fill.
+        const pen = penOfPart(layer.id, part)
+        // With a pen every stroke takes its ink, so no element writes its own.
+        const els = await buildLineEls(part.items, pen ? pen.color : part.one, pen)
+        // Round dots are filled circles, so their one ink is the fill. With a
+        // pen they are taps: a stroke in the pen's dot size.
         const dots = Boolean(dashSizes?.dots)
-        const paint = `fill="${dots && part.one ? part.one : 'none'}"${part.one && !dots ? ` stroke="${part.one}"` : ''}`
-        const facts = { inks: part.inks, swPx, dash: layer.dash ?? 'solid', opacity, ...since(t0) }
+        const paint = pen
+          ? `fill="none" stroke="${pen.color}"`
+          : `fill="${dots && part.one ? part.one : 'none'}"${part.one && !dots ? ` stroke="${part.one}"` : ''}`
+        const lineSwPx = pen ? penPx(dots ? pen.dot : pen.width) : swPx
+        const lineOpacity = penOpacity(opacity, name, pen)
+        const facts = { inks: part.inks, swPx: lineSwPx, penId: pen?.id, dash: layer.dash ?? 'solid', opacity: lineOpacity, ...since(t0) }
         layerGroups.push(penLayer(id + part.id, name + part.name,
-          `<g ${paint} stroke-width="${sw}" opacity="${opacity}" stroke-linecap="round" stroke-linejoin="round">${els.join('')}</g>`,
+          `<g ${paint} stroke-width="${pen ? lineSwPx.toFixed(3) : sw}" opacity="${lineOpacity}" stroke-linecap="round" stroke-linejoin="round">${els.join('')}</g>`,
           { ...facts, desc: describe(layer.id, kind, facts) }))
       }
     }
@@ -1923,14 +2123,63 @@ async function runExport({
     ? [docLayer('particles', 'Particles', `<g stroke="none">${circleEls.join('')}</g>`,
         { inks: [pColor], desc: `Particles as filled discs, ${circleEls.length.toLocaleString('en-US')} of them. Ink ${pColor}.` })]
     : []
+  /*
+   * With pens the flock is drawn as a pen draws it: particles are taps and
+   * streaks are strokes in the pen's width. The shadows are a tone and not a
+   * stroke, so they are left out, and the plot view says so.
+   */
+  let flockLayers = [...shadowGroup, ...trailGroup, ...dotGroup]
+  const flockPen = penOf && (trailEls.length > 0 || circleEls.length > 0) ? penOf(pColor) : null
+  if (flockPen) {
+    flockLayers = []
+    const trails = projectedTrails.filter(({ visible }) => (visible ? 0.75 * pOpac : ghostOpac) > 0)
+    if (trails.length > 0) {
+      const t0 = tally()
+      const runs = trails.map(({ x0, y0, x1, y1 }) => ({ pts: [x0, y0, x1, y1] }))
+      const st = routeStats(runs)
+      plot.ink += st.ink; plot.travelAsBuilt += st.travel; plot.travelOrdered += st.travel
+      plot.strokes += runs.length
+      const els = runs.map(({ pts }) => `<line x1="${(pts[0]-vx).toFixed(1)}" y1="${(pts[1]-vy).toFixed(1)}" x2="${(pts[2]-vx).toFixed(1)}" y2="${(pts[3]-vy).toFixed(1)}"/>`)
+      const facts = { inks: [pColor], swPx: penPx(flockPen.width), penId: flockPen.id, ...since(t0) }
+      flockLayers.push(penLayer('flock', 'Flock', `<g fill="none" stroke="${flockPen.color}" stroke-width="${penPx(flockPen.width).toFixed(3)}" stroke-linecap="round">${els.join('')}</g>`,
+        { ...facts, desc: `Flight streaks of the flock, ${runs.length.toLocaleString('en-US')} strokes.` }))
+    }
+    const birds = projectedParticles.filter(shown)
+    if (birds.length > 0) {
+      const t0 = tally()
+      const body = await tapBody(birds.map(({ cx, cy }) => ({ pts: [cx, cy, cx, cy] })), flockPen, 1)
+      const facts = { inks: [pColor], swPx: penPx(flockPen.dot), penId: flockPen.id, ...since(t0) }
+      flockLayers.push(penLayer('particles', 'Particles', body,
+        { ...facts, desc: `Particles as taps, ${birds.length.toLocaleString('en-US')} of them.` }))
+    }
+  }
   const useBgGrad = bgGradient && bgGradientStops?.length > 1
   // Everything that is ink, in plot order. Grouped by ink, each ink becomes one
-  // top layer holding the layers drawn in it.
-  const inkLayers = [...layerGroups, ...shadowGroup, ...trailGroup, ...dotGroup,
-    ...sheetMarkGroup(marks, sheetMarkColor, vx, vy, docLayer, { byInk: groupBy === 'ink' })]
-  const tree = groupBy === 'ink' ? inkTree(inkLayers) : null
+  // top layer holding the layers drawn in it; with pens, each pen does.
+  const inkLayers = [...layerGroups, ...flockLayers,
+    ...sheetMarkGroup(marks, sheetMarkColor, vx, vy, docLayer, {
+      byInk: groupBy === 'ink' && !pens,
+      pens: pens && { ofInk: penOf, pxPerMm: strokePxPerMm, paper: bgColor, cross: pens.cross ?? 'auto' },
+    })]
+  const penned = pens ? penTree(inkLayers, pens) : null
+  const tree = penned ? penned.groups : groupBy === 'ink' ? inkTree(inkLayers) : null
   // A pen change is a change of ink now, which the plot estimate counts.
   if (tree) plot.pens = tree.length
+  plot.lighter = [...lighter].map(([name, opacity]) => ({ name, opacity }))
+  if (penned) {
+    const none = { ink: 0, travel: 0, strokes: 0, taps: 0 }
+    // A pen switched off is not in the file, so what it would draw leaves the totals.
+    for (const { pen, off } of penned.pens) {
+      const b = off && plot.byPen[pen.id]
+      if (!b) continue
+      plot.ink -= b.ink; plot.strokes -= b.strokes; plot.taps -= b.taps
+      plot.travelAsBuilt -= b.asBuilt; plot.travelOrdered -= b.ordered
+    }
+    plot.penList = penned.pens.map(({ pen, slot, off }) => ({ ...pen, slot, off, ...(plot.byPen[pen.id] ?? none) }))
+    plot.slotClashes = penned.clashes
+    plot.slotOverflow = penned.overflow
+    plot.flockShadowsLeftOut = shadowEls.length
+  }
   // One eye of an anaglyph is a complete drawing that is not a document: the
   // caller assembles both into one. Returned before the header is written, so
   // there is exactly one `<svg>` element and one background in the result.
@@ -1980,6 +2229,7 @@ async function runExport({
   // The plot tally goes out either way: an export that has just written a file
   // is the cheapest possible moment to learn what plotting it will cost.
   onStats?.({ ...plot, bytes: svg.length, width: vw, height: vh })
+  if (output === 'string') return { svg, stats: { ...plot, bytes: svg.length, width: vw, height: vh, pxPerMm: strokePxPerMm } }
   if (measureOnly) return 'measured'
   download(svg, `${baseName ?? 'heightmap'}.svg`, 'image/svg+xml')
   return 'done'
@@ -1993,11 +2243,12 @@ async function runExport({
  * because a framed export cuts its page out of the canvas, and these were laid
  * out in canvas pixels like everything else here.
  */
-function sheetMarkGroup(marks, color, vx, vy, docLayer, { byInk = false } = {}) {
+function sheetMarkGroup(marks, color, vx, vy, docLayer, { byInk = false, pens = null } = {}) {
   if (!marks) return []
   // As picked: the viewport draws the marks as HTML and the PNG strokes them
   // on a 2D canvas, and neither passes through the tone curve.
   const ink = (color || '#000000').toLowerCase()
+  if (pens) return penMarkLayers(marks, ink, vx, vy, docLayer, pens)
   const stroke = Math.max(0.4, (marks.textSize ?? marks.texts[0]?.size ?? 12) * 0.08)
   // Each element with the ink it is drawn in. A legend swatch, sample or label
   // carries its own colour; the rest is the sheet ink.
@@ -2031,6 +2282,56 @@ function sheetMarkGroup(marks, color, vx, vy, docLayer, { byInk = false } = {}) 
       { inks: [k], desc: `The legend's marks in ink ${k}.` }))
 }
 
+/**
+ * The sheet marks drawn with pens: each element goes to the pen of its ink, at
+ * that pen's width, in one layer per pen. A filled block, such as a scale bar
+ * segment or a legend swatch, keeps its outline and is hatched from the pen,
+ * as the areas are. Text that is not in the Line font stays text: it does not
+ * plot, and the plot view says so.
+ */
+function penMarkLayers(marks, ink, vx, vy, docLayer, { ofInk, pxPerMm, paper, cross }) {
+  const inkOf = (c) => (c || ink).toLowerCase()
+  const by = new Map()
+  const add = (hex, el) => {
+    const pen = ofInk(hex)
+    if (!pen) return
+    if (!by.has(pen.id)) by.set(pen.id, { pen, inks: new Set(), els: [] })
+    const g = by.get(pen.id)
+    g.inks.add(hex)
+    g.els.push(el)
+  }
+  const f = (v) => v.toFixed(1)
+  for (const [x, y, w, h, c] of marks.rects) {
+    const hex = inkOf(c)
+    const pen = ofInk(hex)
+    if (!pen) continue
+    const x0 = x - vx, y0 = y - vy, x1 = x0 + w, y1 = y0 + h
+    let d = `M${f(x0)},${f(y0)}H${f(x1)}V${f(y1)}H${f(x0)}Z`
+    const plan = penHatchPlan(hex, pen, paper, cross)
+    if (plan) {
+      const pitch = Math.max(0.05, plan.pitchMm * pxPerMm)
+      for (let yy = y0 + pitch / 2; yy < y1; yy += pitch) d += `M${f(x0)},${f(yy)}H${f(x1)}`
+      if (plan.cross) for (let xx = x0 + pitch / 2; xx < x1; xx += pitch) d += `M${f(xx)},${f(y0)}V${f(y1)}`
+    }
+    add(hex, `<path d="${d}"/>`)
+  }
+  for (const [x0, y0, x1, y1, c] of marks.lines) {
+    add(inkOf(c), `<line x1="${f(x0 - vx)}" y1="${f(y0 - vy)}" x2="${f(x1 - vx)}" y2="${f(y1 - vy)}"/>`)
+  }
+  for (const st of marks.strokes ?? []) {
+    add(inkOf(st.color), `<polyline points="${st.pts.map((v, i) => (v - (i % 2 ? vy : vx)).toFixed(2)).join(' ')}"/>`)
+  }
+  for (const t of marks.texts) {
+    const pen = ofInk(inkOf(t.color))
+    add(inkOf(t.color), `<text x="${f(t.x - vx)}" y="${f(t.y - vy)}" font-family="${xmlText(marks.font ?? 'sans-serif')}" font-size="${t.size.toFixed(1)}" text-anchor="${t.anchor}" fill="${pen?.color ?? inkOf(t.color)}" stroke="none">${xmlText(t.text)}</text>`)
+  }
+  return [...by.values()].map(({ pen, inks, els }) => docLayer(
+    by.size === 1 ? 'sheet-marks' : `sheet-marks-${xmlId(pen.id)}`, 'Scale and north',
+    `<g fill="none" stroke="${pen.color}" stroke-width="${(pen.width * pxPerMm).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round">${els.join('')}</g>`,
+    { inks: [...inks].slice(0, 1), penId: pen.id,
+      desc: `Scale bar, north arrow and legend, drawn with ${pen.name}. Filled blocks are hatched.` }))
+}
+
 /*
  * The pen layers regrouped by ink: one top layer per ink, in the order its
  * first layer plots, and the layers of that ink inside it as sublayers. A
@@ -2059,6 +2360,60 @@ export function inkTree(layers) {
     return `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${xmlAttr(label)}"${ink ? ` data-ink="${ink}"` : ''} data-name="${xmlAttr(ink ?? 'Several inks')}">` +
       `<title>${xmlText(label)}</title><desc>${xmlText(desc)}</desc>${subs.join('')}</g>`
   })
+}
+
+/**
+ * The SVG's layers grouped by pen: one top layer per pen, numbered with its
+ * carousel slot, and the layers it draws inside it without their own numbers.
+ *
+ * The label is in the order a plotter driver reads: slot, ink, speed, width, then the
+ * pen's name — `03 · #16161a · 10 cm/s · 0.30 mm · Fineliner 0.3 black`.
+ * A driver takes the first number as the slot and the first match of each
+ * unit, so a number in the pen's name must come last.
+ *
+ * A layer names its pen in `data-pen`. One without (the sheet marks) takes the
+ * pen of its ink.
+ *
+ * @param {string[]} layers the pen layers, in plot order
+ * A pen in `off` keeps its slot and its place in `pens`, but has no group:
+ * the file leaves it out, so it can be plotted another time.
+ *
+ * @param {{library: object[], map?: object, slots?: object, off?: object}} pens
+ * @returns {{ groups: string[], pens: Array<{pen: object, slot: number, off: boolean}>, clashes: number[], overflow: boolean }}
+ */
+export function penTree(layers, { library, map = {}, slots = {}, off = {} }) {
+  const by = new Map()
+  for (const l of layers) {
+    const head = l.slice(0, l.indexOf('>'))
+    const id = head.match(/ data-pen="([^"]+)"/)?.[1]
+    const ink = head.match(/ data-ink="([^"]+)"/)?.[1] ?? '#000000'
+    const pen = (id && library.find((q) => q.id === id)) || penOfInk(ink, map, library)
+    if (!pen) continue
+    const sub = l.replace(/(inkscape:label=")\d+ · /, '$1').replace(/(<title>)\d+ · /, '$1')
+    if (!by.has(pen.id)) by.set(pen.id, { pen, subs: [] })
+    by.get(pen.id).subs.push(sub)
+  }
+  // A pen switched off keeps its slot, so the others do not move when it is off.
+  const { slot, clashes, overflow } = slotsOf([...by.keys()], slots)
+  const order = [...by.values()].sort((a, b) => slot.get(a.pen.id) - slot.get(b.pen.id))
+  return {
+    groups: order.filter(({ pen }) => !off[pen.id]).map(({ pen, subs }) => {
+      const label = penLabel(pen, slot.get(pen.id))
+      const desc = `${subs.length} ${subs.length === 1 ? 'layer' : 'layers'} drawn with ${pen.name}: ` +
+        `${pen.width.toFixed(2)} mm lines, ${pen.dot.toFixed(2)} mm taps, ${pen.speed} cm/s.`
+      return `<g id="pen-${xmlId(pen.id)}" inkscape:groupmode="layer" inkscape:label="${xmlAttr(label)}" ` +
+        `data-ink="${pen.color}" data-pen="${xmlAttr(pen.id)}" data-name="${xmlAttr(pen.name)}">` +
+        `<title>${xmlText(label)}</title><desc>${xmlText(desc)}</desc>${subs.join('')}</g>`
+    }),
+    pens: order.map(({ pen }) => ({ pen, slot: slot.get(pen.id), off: !!off[pen.id] })),
+    clashes, overflow,
+  }
+}
+
+/** A pen layer's label, in the driver's order: slot, ink, speed, width, name. */
+export function penLabel(pen, slot) {
+  const speed = Number.isInteger(pen.speed) ? pen.speed : Number(pen.speed).toFixed(1)
+  return `${String(slot).padStart(2, '0')} · ${pen.color} · ${speed} cm/s · ${pen.width.toFixed(2)} mm · ${pen.name}`
 }
 
 function download(content, filename, mime) {

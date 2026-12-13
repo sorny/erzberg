@@ -58,3 +58,6 @@ python/.pytest_cache/
 
 # Output of local CLI runs (day, tiles, atlas)
 out/
+
+# Your own plotter and pens, exported from the plot view. Personal, never committed.
+*.local.json

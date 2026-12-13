@@ -345,8 +345,8 @@ test.describe('panel', () => {
     await openStage(page, 'output')
     const extent = page.locator('[data-testid="export-extent"]')
     await expect(extent).toHaveText(/^Writes the full canvas/)
-    // It is also the way to the sheet that decides it.
-    await expect(extent).toContainText('Frame › Paper')
+    // It is also the way to the sheet that decides it, in the plot view.
+    await expect(extent).toContainText('Plot view › Paper')
 
     // The switch is in Frame and the readout is in Output, which is the whole
     // point of the assertion — and now also two clicks of the rail.
@@ -358,7 +358,7 @@ test.describe('panel', () => {
     await page.locator('input[type=checkbox][aria-label="Paper frame"]').click()
     await page.waitForTimeout(600)
     await openStage(page, 'output')
-    await expect(extent).toHaveText(/^Cuts at the frame/)
+    await expect(extent).toHaveText(/^Cuts at the paper: A3 portrait, 297 × 420 mm\./)
 
     // The segment total is the stats block's, and only the stats block's.
     await expect(extent).not.toContainText('segment')

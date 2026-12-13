@@ -67,6 +67,57 @@ export function paperAspect(id, landscape = false, customRatio = 1.414) {
 }
 
 /**
+ * Real sheets for the plot view, in millimetres, short side first. Each one is
+ * a paper shape from PAPERS and a sheet width: A4 portrait is the ISO shape
+ * 210 mm wide, A4 landscape the same shape 297 mm wide.
+ */
+export const PAPER_SIZES = [
+  { id: 'a5', label: 'A5', paper: 'iso', short: 148, long: 210 },
+  { id: 'a4', label: 'A4', paper: 'iso', short: 210, long: 297 },
+  { id: 'a3', label: 'A3', paper: 'iso', short: 297, long: 420 },
+  { id: 'a2', label: 'A2', paper: 'iso', short: 420, long: 594 },
+  { id: 'letter', label: 'US Letter', paper: 'letter', short: 215.9, long: 279.4 },
+  { id: 'legal', label: 'US Legal', paper: 'legal', short: 215.9, long: 355.6 },
+  { id: 'tabloid', label: 'US Tabloid', paper: 'tabloid', short: 279.4, long: 431.8 },
+]
+
+/**
+ * The real sheet a view plots on: its size id ('canvas' without a paper frame,
+ * 'custom' for a shape and width that match no listed size) and its millimetres.
+ */
+export function sheetOf(p, canvasAspect = 1) {
+  const w = Math.max(1, p.plotWidthMm ?? 297)
+  if (!p.showFrame) return { id: 'canvas', w, h: w / Math.max(0.01, canvasAspect) }
+  const aspect = paperAspect(p.framePaper ?? 'iso', !!p.frameLandscape, p.frameCustomRatio)
+  const h = w / aspect
+  const size = PAPER_SIZES.find((s) => s.paper === (p.framePaper ?? 'iso')
+    && Math.abs((p.frameLandscape ? s.long : s.short) - w) < 0.5)
+  return { id: size ? size.id : 'custom', w, h }
+}
+
+/** The view keys that put the plot on a listed size, keeping the orientation. */
+export function sheetKeys(id, landscape) {
+  const s = PAPER_SIZES.find((q) => q.id === id)
+  if (!s) return null
+  return { showFrame: true, framePaper: s.paper, plotWidthMm: landscape ? s.long : s.short }
+}
+
+/**
+ * The paper frame's margin, which is a fraction of the sheet's shorter side,
+ * in millimetres, and back.
+ */
+export const marginMm = (p, sheet) => (p.frameMargin ?? 0) * Math.min(sheet.w, sheet.h)
+export const marginFraction = (mm, sheet) => Math.min(0.25, Math.max(0, mm / Math.max(1, Math.min(sheet.w, sheet.h))))
+
+/**
+ * How many screen pixels one millimetre of paper is, while the pen preview is
+ * on, or null when it is off. Each layer multiplies it by its own pen width.
+ */
+export function penPreviewScale(p, w, h) {
+  return p.plotPenPreview ? sheetPxPerMm(p, w, h) : null
+}
+
+/**
  * The largest rectangle of the given aspect that fits `canvasW × canvasH`,
  * scaled, centred, then nudged by a normalised offset.
  *

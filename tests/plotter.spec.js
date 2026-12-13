@@ -14,25 +14,16 @@
 import { test, expect } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import path from 'path'
-import { openStage, resetToDefaults, setMark } from './helpers.js'
+import { openPlotView, openStage, resetToDefaults, setMark } from './helpers.js'
 
 const OUT = path.join(process.cwd(), 'test-results')
 test.beforeAll(() => mkdirSync(OUT, { recursive: true }))
 
-// Plot holds the sheet, the order, the clean-up and Preflight; Export the files.
-async function openExport(page) {
-  await openStage(page, 'output')
-  for (const id of ['section-plot', 'section-export']) {
-    const section = page.locator(`[data-testid="${id}"]`)
-    await section.scrollIntoViewIfNeeded()
-    if ((await section.getAttribute('aria-expanded')) !== 'true') {
-      await section.click()
-      await page.waitForTimeout(300)
-    }
-  }
-}
+// The plot view holds the sheet, the order, the clean-up and the cost; its
+// sheet is built again after every change, and Refresh builds it at once.
+const openExport = openPlotView
 
-/** Press Preflight and wait for the numbers to land. */
+/** Press Refresh and wait for the numbers of the current settings to land. */
 async function preflight(page) {
   await page.locator('[data-testid="preflight"]').scrollIntoViewIfNeeded()
   await page.locator('[data-testid="preflight"]').click()
@@ -53,14 +44,13 @@ test('the preflight says what the plot costs before the pen touches paper', asyn
   await resetToDefaults(page)
   await openExport(page)
 
-  await expect(page.locator('[data-testid="preflight-readout"]')).toContainText('Measures the file')
-
   const text = await preflight(page)
   // The four numbers the idea sheet asked for: strokes, pens, ink, air — and the
   // time, which needs the one fact only the operator has.
   expect(text).toMatch(/[\d,]+ strokes · \d+ pens?/)
   expect(text).toMatch(/ink [\d.]+ m · pen up [\d.]+ m/)
-  expect(text).toMatch(/about (<1|\d+) min at 120 mm\/s/)
+  // The plotter profile opens on typical values: 100 mm/s with the pen down.
+  expect(text).toMatch(/about (<1|\d+) min at 100 mm\/s/)
   expect(penUpMetres(text)).toBeGreaterThan(0)
 })
 
@@ -70,11 +60,15 @@ test('the time follows the plotter speeds', async ({ page }) => {
   await page.waitForSelector('text=Grid:', { state: 'attached', timeout: 30_000 })
   await resetToDefaults(page)
   await openExport(page)
-  await page.click('[data-testid="plot-speeds-fold"]')
   await page.locator('[data-testid="plot-down-speed"]').fill('60')
-  await expect(page.locator('[data-testid="plot-speeds"]')).toContainText('60 / 250 mm/s')
   const text = await preflight(page)
   expect(text).toMatch(/about (<1|\d+) min at 60 mm\/s/)
+
+  // The speeds belong to the plotter, not the plate: a reload keeps them.
+  await page.reload()
+  await page.waitForSelector('text=Grid:', { state: 'attached', timeout: 30_000 })
+  await openExport(page)
+  await expect(page.locator('[data-testid="plot-down-speed"]')).toHaveValue('60')
 })
 
 test('the numbers go stale rather than lie', async ({ page }) => {
@@ -83,14 +77,24 @@ test('the numbers go stale rather than lie', async ({ page }) => {
   await page.waitForSelector('text=Grid:', { state: 'attached', timeout: 30_000 })
   await resetToDefaults(page)
   await openExport(page)
-  await preflight(page)
+  const readout = page.locator('[data-testid="preflight-readout"]')
+  const before = await preflight(page)
 
-  // Move the camera and the measurement no longer describes what is on screen.
+  // Change the sheet and the measurement no longer describes it: the old
+  // numbers go at once, and the new sheet's own come back.
+  await page.locator('[data-testid="plot-width"]').fill('420')
+  await expect(readout).not.toHaveText(before, { timeout: 5_000 })
+  await expect(readout).toContainText('pen up', { timeout: 60_000 })
+  expect(await readout.textContent()).not.toBe(before)
+
+  // Move the camera, which the panel holds: the view closes to reach it, and
+  // opens on the new picture rather than the old one.
+  const widened = await readout.textContent()
   await openStage(page, 'frame')   // Tilt is in View
   const tilt = page.locator('input[type="range"][min="0"][max="180"][step="0.1"]').first()
   await tilt.fill('20')
-  await page.waitForTimeout(600)
-  await expect(page.locator('[data-testid="preflight-readout"]')).toContainText('Measures the file')
+  await openExport(page)
+  expect(await readout.textContent()).not.toBe(widened)
 })
 
 test('plotter order cuts the travel, and loses no stroke doing it', async ({ page }) => {
@@ -138,6 +142,8 @@ test('plotter order cuts the travel, and loses no stroke doing it', async ({ pag
   // and look like a triumph.
   expect(markCount(routed)).toBe(markCount(plain))
   const ink = (t) => /ink ([\d.]+) m/.exec(t)[1]
+  // The sheet builds again after an export that stopped it; wait for its numbers.
+  await expect(page.locator('[data-testid="preflight-readout"]')).toContainText('pen up', { timeout: 60_000 })
   expect(ink(await page.locator('[data-testid="preflight-readout"]').textContent()))
     .toBeTruthy()
 })
@@ -183,25 +189,43 @@ test('join gap, min length and simplify shrink the file and say what they did', 
     `${points(plain)} → ${points(cleaned)} points, ${plain.length} → ${cleaned.length} bytes`)
 })
 
-// Recommended values come from the pen tip and the strokes Preflight measured:
-// on a plate of lines a short stroke is a stray, on a hachure plate it is the drawing.
-test('recommended values follow the pen, as drawn takes them off, and hachures keep their ticks', async ({ page }) => {
-  test.setTimeout(240_000)
+// Recommended values fit the clean-up to the pen: every layer is cleaned for
+// its own pen, from its own strokes. On a plate of lines a short stroke is a
+// stray; on a hachure plate it is the drawing, and stays.
+test('recommended values fit the pen, as drawn takes them off, and hachures keep their ticks', async ({ page }) => {
+  test.setTimeout(300_000)
   await page.goto('http://localhost:5173')
   await page.waitForSelector('text=Grid:', { state: 'attached', timeout: 30_000 })
   await resetToDefaults(page)
   await openExport(page)
   const value = async (id) => Number(await page.locator(`[data-testid="${id}"]`).inputValue())
-  await page.locator('[data-testid="plot-pen"]').fill('0.5')
-  await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur())
+  const readout = page.locator('[data-testid="preflight-readout"]')
+  const settled = async () => {
+    await expect(page.locator('[data-testid="plot-updating"]')).toHaveCount(0, { timeout: 120_000 })
+    await expect(readout).toContainText('pen up', { timeout: 60_000 })
+    return readout.textContent()
+  }
+  const strokes = (t) => Number(/([\d,]+) strokes/.exec(t)[1].replace(/,/g, ''))
+  const before = strokes(await settled())
+
   await page.locator('[data-testid="plot-recommend"]').click()
-  await expect(page.locator('[data-testid="plot-recommend-note"]')).toHaveText('Set for a 0.50 mm pen.', { timeout: 60_000 })
-  await expect(page.locator('[data-testid="preflight-readout"]')).toContainText('pen up', { timeout: 60_000 })
-  expect(await value('plot-join-gap')).toBeCloseTo(0.25, 5)
+  await expect(page.locator('[data-testid="plot-recommend-note"]')).toContainText('Fitted to the pen tip')
+  await expect(page.locator('[data-testid="plot-order"]')).toBeChecked()
+  // The pen tip is in the view when no pens are mapped; the table follows it.
+  await page.locator('[data-testid="plot-view-pen"]').fill('0.5')
+  await expect(page.locator('[data-testid="plot-fit-table"]')).toContainText('0.50 mm pen tip')
+  await expect(page.locator('[data-testid="plot-fit-table"] tbody tr').first()).toContainText('0.50')
+  const fitted = await settled()
+  expect(strokes(fitted), 'joins and the dropped strays cut the strokes').toBeLessThan(before)
+  expect(fitted).toMatch(/joined/)
+
+  // Adjust by hand starts the sliders from the fitted values.
+  await page.locator('[data-testid="plot-cleanup-custom"]').click()
+  await expect(page.locator('[data-testid="plot-recommend-note"]')).toHaveText('Set by hand, from the values for a 0.50 mm pen.')
+  expect(await value('plot-join-gap')).toBeCloseTo(0.5, 5)
   expect(await value('plot-min-length')).toBeCloseTo(0.5, 5)
   expect(await value('plot-simplify')).toBeCloseTo(0.08, 5)
   expect(await value('plot-dedupe')).toBeCloseTo(0.25, 5)
-  await expect(page.locator('[data-testid="plot-order"]')).toBeChecked()
 
   // As drawn takes every clean-up back off, in one click.
   await page.locator('[data-testid="plot-as-drawn"]').click()
@@ -209,13 +233,15 @@ test('recommended values follow the pen, as drawn takes them off, and hachures k
   for (const id of ['plot-join-gap', 'plot-min-length', 'plot-simplify', 'plot-dedupe']) expect(await value(id), id).toBe(0)
   expect(await value('plot-passes')).toBe(1)
   await expect(page.locator('[data-testid="plot-order"]')).not.toBeChecked()
+  expect(strokes(await settled())).toBe(before)
 
+  // Hachures: the ticks are the drawing, so the fitted clean-up drops none.
   await setMark(page, 'Lines', false)
   await setMark(page, 'Hachure', true)
   await openExport(page)
   await page.locator('[data-testid="plot-recommend"]').click()
-  await expect(page.locator('[data-testid="plot-recommend-note"]')).toContainText('min length off', { timeout: 60_000 })
-  expect(await value('plot-min-length')).toBe(0)
+  const hachures = await settled()
+  expect(hachures).not.toMatch(/short strokes? left out/)
 })
 
 // Pillars draw the sides two columns share twice; Dedupe leaves the second out.

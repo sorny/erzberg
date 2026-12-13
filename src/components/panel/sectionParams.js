@@ -85,7 +85,7 @@ export const SECTION_PARAMS = {
   'Map Elements': ['frameScaleBar', 'frameNorth', 'frameMarkScale', 'frameMarkColor', 'frameMarkFont', 'frameMarkLineFont',
     'frameMagnetic', 'frameTitle', 'frameTitleText', 'frameTitleFacts', 'frameGrid', 'frameGridUnits'],
   'Legend': [/^legend/],
-  'Plot': ['plotWidthMm', 'plotPenMm', 'plotDownSpeed', 'plotUpSpeed', 'plotLiftSeconds', 'plotPenPreview', 'plotPenOrder', 'plotGroupBy', 'plotJoinGapMm', 'plotMinLengthMm', 'plotSimplifyMm', 'plotDedupeMm', 'plotPasses', 'plotAreaFill', 'plotHatchPitch', 'plotHatchAngle'],
+  'Plot': ['plotWidthMm', 'plotPenMm', 'plotPenPreview', 'plotCleanup', 'plotPensOff', 'plotPenOrder', 'plotGroupBy', 'plotJoinGapMm', 'plotMinLengthMm', 'plotSimplifyMm', 'plotDedupeMm', 'plotPasses', 'plotAreaFill', 'plotHatchPitch', 'plotHatchAngle', 'plotPens', 'plotPenMap', 'plotSlots', 'plotHatchRule'],
   // Older than the suffix rule, and left alone rather than renamed: the keys are
   // in every saved preset and every exported plate, and a rename is a migration.
   'Mode: Pillars': ['pillarGap', 'pillarDepth', 'pillarStyle', 'pillarSize',
@@ -110,10 +110,10 @@ export const ALSO_READS = {
   'Anaglyph': ['bgColor', 'orthographic'],
   // The guides' auto colour is black or white against the background.
   'Paper': ['plotWidthMm', 'bgColor'],
-  'Export': ['frameLandscape', 'framePaper', 'showFrame', 'plotWidthMm'],
-  // The hatch controls show only while a mode that exports filled areas is on.
-  // The pen readout says when it has no frame to measure.
-  'Plot': ['enabledIndexed', 'enabledMineral', 'enabledCover', 'enabledShed', 'showFrame'],
+  'Export': ['frameLandscape', 'framePaper', 'showFrame', 'plotWidthMm', 'plotPens', 'plotPenMap'],
+  // The pen readout says when it has no frame to measure. The plot view hatches
+  // against the paper colour, and says when the anaglyph keeps its filter inks.
+  'Plot': ['showFrame', 'bgColor', 'anaglyph', 'frameLandscape', 'frameMargin'],
   'Map Elements': ['orthographic', 'plotWidthMm', 'tilt', 'legendOn', 'zoom'],
   // The ink falls back to the marks' own.
   // The font is the sheet's one typeface, shown here too.

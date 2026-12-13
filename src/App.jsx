@@ -72,6 +72,8 @@ import { describeChange } from './utils/historyLabel'
 import { paramsForSection } from './components/panel/sectionParams'
 import { parseDate, solarPosition, sunTimes } from './utils/solar'
 import { isTyping } from './utils/shortcuts'
+import { readPens, writePens } from './utils/penLibrary'
+import { readPlotter, writePlotter } from './utils/plotterProfile'
 import { tileDrape, parseWorldFile, worldImageDrape, auxSrs } from './utils/imageDrape'
 
 // ── BgSync: keeps WebGL clear colour in sync; transparent when gradient is on ─
@@ -198,6 +200,9 @@ const EXPORT_KINDS = {
   // SVG pipeline and throws the file away, which is the only honest way to
   // measure what a plot will cost.
   preflight: [null, 'Preflight'],
+  // The plot view's sheet: the SVG as a string, shown and not saved. It says
+  // nothing when it ends; the view shows the sheet.
+  preview: [null, 'Plot preview'],
 }
 
 /**
@@ -441,6 +446,7 @@ const EDIT_TOOL_KEYS = { KeyC: 'crop', KeyO: 'ellipse', KeyL: 'lasso', KeyP: 'po
 const MaskStudio = lazy(() => import('./components/MaskStudio').then((m) => ({ default: m.MaskStudio })))
 const HeightmapEditor = lazy(() => import('./components/HeightmapEditor').then((m) => ({ default: m.HeightmapEditor })))
 const EditPanel = lazy(() => import('./components/EditPanel').then((m) => ({ default: m.EditPanel })))
+const PlotView = lazy(() => import('./components/PlotView').then((m) => ({ default: m.PlotView })))
 
 /** Which style keys a terrain pick writes, as [x fraction, y fraction]. */
 const PICK_KEYS = {
@@ -1444,17 +1450,34 @@ export default function App() {
   // Which writer holds it, for the same reason: the message at the end names a
   // file, and by then the job state has already been cleared.
   const exportKindRef = useRef(null)
+  // The running job's cancel, and an SVG export waiting for a preview to stop.
+  const cancelJobRef = useRef(null)
+  const pendingSvgRef = useRef(false)
+  const beginSvgExportRef = useRef(null)
+  // A cancelled sheet asks the plot view to build again.
+  const [plotRetry, setPlotRetry] = useState(0)
 
   // How a scripted export hears that it finished. See src/automation.js.
   const automationDoneRef = useRef(null)
   const finishExport = useCallback((status = 'done', failure = null) => {
-    automationDoneRef.current?.(status)
-    const [ext, name] = EXPORT_KINDS[exportKindRef.current] ?? ['file', 'Export']
+    const kind = exportKindRef.current
+    if (kind !== 'preview') automationDoneRef.current?.(status)
+    const [ext, name] = EXPORT_KINDS[kind] ?? ['file', 'Export']
     exportBusyRef.current = false
     exportKindRef.current = null
     setExportJob(null)
     setExportCancel(null)
     exportCancelRef.current = () => false
+    if (kind === 'preview') {
+      setPlotPreviewError(status === 'failed' ? (failure ?? true) : null)
+      if (status === 'empty') setPlotPreview(null)
+      if (status === 'cancelled') setPlotRetry((n) => n + 1)
+      if (pendingSvgRef.current) {
+        pendingSvgRef.current = false
+        setTimeout(() => beginSvgExportRef.current?.(), 0)
+      }
+      return
+    }
     // The app names every export after the source raster, which is worth saying
     // once it has: the overlay used to just vanish and leave the download shelf
     // as the only evidence anything happened.
@@ -1491,13 +1514,23 @@ export default function App() {
     let cancelled = false
     exportCancelRef.current = () => cancelled
     setExportCancel(() => () => { cancelled = true })
+    cancelJobRef.current = () => { cancelled = true }
     setExportJob({ kind, pct: 0, label: 'Preparing…' })
     return true
   }, [])
 
+  // A plot view sheet in the making gives way to a real export: it is
+  // cancelled, the export runs when the slot is free, and the sheet is built
+  // again after it.
   const beginSvgExport = useCallback(() => {
+    if (exportKindRef.current === 'preview') {
+      pendingSvgRef.current = true
+      cancelJobRef.current?.()
+      return
+    }
     if (beginExport('svg')) setSvgTrigger(n => n + 1)
   }, [beginExport])
+  beginSvgExportRef.current = beginSvgExport
 
   // glTF and 3MF: the scene renders the plate from above, so it does the work.
   const [modelTrigger, setModelTrigger] = useState(null)
@@ -1517,6 +1550,37 @@ export default function App() {
    */
   const [preflightTrigger, setPreflightTrigger] = useState(0)
   const [plotStats, setPlotStats] = useState(null)
+
+  /*
+   * The plot view and its sheet. The sheet is the SVG the export would write,
+   * built as a string by the same pipeline, so the view shows the file. The
+   * pen library is the person's, not the plate's, and has its own storage.
+   */
+  const [plotOpen, setPlotOpen] = useState(false)
+  const [penLibrary, setPenLibraryState] = useState(() => readPens())
+  const setPenLibrary = useCallback((list) => { setPenLibraryState(list); writePens(list) }, [])
+  // The plotter's speeds and lift time: the person's, like the pens, not the plate's.
+  const [plotter, setPlotterState] = useState(() => readPlotter())
+  const setPlotter = useCallback((next) => { setPlotterState(next); writePlotter(next) }, [])
+  const [plotPreviewTrigger, setPlotPreviewTrigger] = useState(0)
+  const [plotPreview, setPlotPreview] = useState(null)
+  const [plotPreviewError, setPlotPreviewError] = useState(null)
+  // Each change to the plate is a generation. A sheet built from an older one
+  // is kept on screen but marked stale, so its numbers are not read as current.
+  const plotGenRef = useRef(0)
+  const plotRunGenRef = useRef(-1)
+  const beginPlotPreview = useCallback(() => {
+    const ok = beginExport('preview')
+    if (ok) {
+      plotRunGenRef.current = plotGenRef.current
+      setPlotPreviewTrigger((n) => n + 1)
+    }
+    return !!ok
+  }, [beginExport])
+  const handlePlotPreview = useCallback(({ svg, stats }) => {
+    setPlotPreview({ svg, stats, stale: plotRunGenRef.current !== plotGenRef.current })
+  }, [])
+
   const beginPreflight = useCallback(() => {
     const ok = beginExport('preflight')
     if (ok) setPreflightTrigger(n => n + 1)
@@ -2571,6 +2635,20 @@ export default function App() {
   // this the whole staleness rule in one line.
   useEffect(() => { setPlotStats(null) }, [lineGeo, view])
 
+  /*
+   * The plot view's sheet follows the plate. It is built again half a second
+   * after the last change; while another export holds the slot, it waits for it.
+   */
+  useEffect(() => {
+    if (!plotOpen) return
+    plotGenRef.current++
+    setPlotPreview((prev) => (prev && !prev.stale ? { ...prev, stale: true } : prev))
+    let timer = setTimeout(function build() {
+      if (!beginPlotPreview()) timer = setTimeout(build, 400)
+    }, 500)
+    return () => clearTimeout(timer)
+  }, [plotOpen, plotRetry, lineGeo, view, style, penLibrary, bgGradientStops, beginPlotPreview])
+
   // The overlay means "nothing has come back for a while", not "a build is in
   // flight". Keying it on isComputing alone breaks under a continuous stream:
   // rebuild requests queue back to back, isComputing never falls, and the
@@ -2937,6 +3015,9 @@ export default function App() {
       // keys. Without this, E toggled its eraser *and* opened Edit Mode on top
       // of it, and 1–7 exported a terrain nobody could see.
       if (studioMaskId) return
+      // The plot view: P opens and closes it, and Escape closes it first.
+      if (e.code === 'KeyP') { setPlotOpen((v) => !v); return }
+      if (plotOpen && e.code === 'Escape') { setPlotOpen(false); return }
       if (e.code === 'Escape') { setProfileMode(false); setProfileClicks([]); setPick(null) }
       if (e.code === 'KeyE')   openEditor()
       // A slider with focus ignores digits, so a stray one there was a whole
@@ -2949,7 +3030,7 @@ export default function App() {
     // beginSvgExport belongs here for the same reason handleStl does: both claim
     // the single export slot, and a stale copy would not see it taken.
   }, [handleWebmToggle, handleStl, editMode, applyEditDraft, openEditor, beginSvgExport,
-      beginPngExport, handleHeightmapExport, handleGeoTiffExport, undo, redo, showKeys, studioMaskId, editHistory])
+      beginPngExport, handleHeightmapExport, handleGeoTiffExport, undo, redo, showKeys, studioMaskId, editHistory, plotOpen])
 
   // ── Load default heightmap on mount ───────────────────────────────────────
   // Mount-only by intent, and the empty dep array is the whole mechanism: this is
@@ -3013,6 +3094,9 @@ export default function App() {
           svgTrigger={svgTrigger}
           preflightTrigger={preflightTrigger}
           onPlotStats={setPlotStats}
+          plotPreviewTrigger={plotPreviewTrigger}
+          onPlotPreview={handlePlotPreview}
+          penLibrary={penLibrary}
           onSvgDone={finishExport}
           onSvgProgress={handleExportProgress}
           svgCancelRef={exportCancelRef}
@@ -3053,6 +3137,22 @@ export default function App() {
           onClose={() => setStudioMaskId(null)}
           rightInset={PANEL_W}
           backdrop={backdrop}   setBackdrop={setBackdrop}
+        />
+      )}
+
+      {/* ── The plot view ──────────────────────────────────────────────────
+          Over the canvas and beside the panel: the plate can still be
+          changed, and the sheet follows. */}
+      {plotOpen && !editMode && !studioMask && (
+        <PlotView
+          view={view} sv={(v) => setView((prev) => ({ ...prev, ...v }))}
+          style={style} lineGeo={lineGeo} p={p}
+          pens={penLibrary} setPens={setPenLibrary}
+          plotter={plotter} setPlotter={setPlotter}
+          preview={plotPreview} error={plotPreviewError}
+          busy={exportJob?.kind === 'preview'} pct={exportJob?.kind === 'preview' ? exportJob.pct : null}
+          onRefresh={beginPlotPreview} onExport={beginSvgExport}
+          onClose={() => setPlotOpen(false)}
         />
       )}
 
@@ -3175,7 +3275,9 @@ export default function App() {
         onWebmToggle={handleWebmToggle}
         webmActive={webmActive}
         webmDuration={webmDuration}  setWebmDuration={setWebmDuration}
-        onPreflight={beginPreflight}
+        onOpenPlot={() => setPlotOpen(true)}
+        penLibrary={penLibrary}
+        covered={plotOpen && !editMode && !studioMask}
         plotStats={plotStats}
         onSavePreset={savePreset}
         onLoadPreset={loadPresetFromFile}
@@ -3242,7 +3344,7 @@ export default function App() {
         <ComputingPill tier={computingTier} right={viewInset + 14} onUndo={canUndo ? undo : null}
           label={pendingPreset ? `Applying ${pendingPreset.name}` : 'Computing'} />
       )}
-      {exportJob && !isLoading && (() => {
+      {exportJob && exportJob.kind !== 'preview' && !isLoading && (() => {
         // The PNG capture is one synchronous pass: there is no progress to
         // report and nothing to interrupt, so it gets the plain spinner the
         // overlay renders when neither is passed.
@@ -3260,7 +3362,7 @@ export default function App() {
       })()}
 
       {/* ── What the viewport can do ─────────────────────────────────────── */}
-      {showHint && !editMode && !studioMask && !webmActive && !noHmap
+      {showHint && !editMode && !studioMask && !plotOpen && !webmActive && !noHmap
         && <ViewportHint onDismiss={dismissHint} onKeys={() => setShowKeys(true)} />}
 
       {/* ── The keyboard ─────────────────────────────────────────────────── */}

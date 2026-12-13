@@ -240,12 +240,15 @@ test('any fill layer makes the terrain occlude lines in SVG export', async ({ pa
  * stretch during which the tab was unresponsive and Chrome was deciding whether
  * to offer to kill it. Measured before the export learned to pace itself, the
  * default plate produced one unbroken 242 ms gap with every other frame at 17 ms.
- * After, the longest is ~39 ms — the 24 ms budget plus a frame's overhead.
+ * After, each slice of export work stays within the 24 ms budget.
  *
- * The threshold sits at 120 ms: far above the ~39 ms the paced version produces,
- * far below the 242 ms it replaced, and comfortably inside what reads as a live
- * page. A dense scene makes the old number worse, never better, so this catches a
- * regression to unpaced work on any plate.
+ * The longest frame is no longer export work: when the export starts, the
+ * Sidebar renders again, and in the development build that one render takes
+ * about 95 ms. With it the longest frame measured 119 ms at v1.86.2 and up to
+ * 129 ms at v1.87.0. The threshold sits at 150 ms: above that render, below the
+ * 242 ms of unpaced work, and inside what reads as a live page. A dense scene
+ * makes unpaced work worse, never better, so this still catches a regression to
+ * it on any plate.
  */
 test('exporting never blocks the page for long enough to look hung', async ({ page }) => {
   await page.goto('http://localhost:5173')
@@ -295,7 +298,7 @@ test('exporting never blocks the page for long enough to look hung', async ({ pa
 
   expect(r.appeared, 'the export overlay should appear').toBe(true)
   expect(r.longest,
-    'the page must never sit unresponsive long enough to look hung').toBeLessThan(120)
+    'the page must never sit unresponsive long enough to look hung').toBeLessThan(150)
 
   // Progress must genuinely travel, not snap from nothing to done. Sampling at
   // frame rate over a sub-second export catches only a handful of values, so the

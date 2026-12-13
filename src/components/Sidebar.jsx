@@ -23,7 +23,7 @@ import { GradientPicker } from './GradientPicker'
 import { Histogram } from './Histogram'
 import { AudioMeter } from './AudioMeter'
 import { AudioTransport } from './AudioTransport'
-import { PAPERS, frameRect, paperAspect, paperRatioLabel, printPixels, GUIDE_SETS } from '../utils/frame'
+import { PAPERS, PAPER_SIZES, frameRect, paperAspect, paperRatioLabel, printPixels, sheetOf, GUIDE_SETS } from '../utils/frame'
 import { TITLE_LINES } from '../utils/sheetFacts'
 import { LEGEND_PARTS, shownEntries } from '../utils/legend'
 import { GuideStyle } from './panel/GuideStyle'
@@ -33,7 +33,6 @@ import { formatClock, zoneForLongitude } from '../utils/solar'
 import { formatDistance, niceDistance } from '../utils/sheetMarks'
 import { shadowSun } from '../utils/sunHours'
 import { isDarkBackground } from '../utils/colorUtils'
-import { AS_DRAWN, plotEstimate, recommendPlot } from '../utils/penRoute'
 import { DEM_CREDIT, GEOCODER_CREDIT, describeFetch, fetchDem, geocodePlace, padBbox } from '../utils/demFetch'
 import { DEFAULT_SPAN, fetchPreview, windowFor } from '../utils/extentPreview'
 import { ExtentMap } from './panel/ExtentMap'
@@ -878,6 +877,11 @@ function CamLock({ on, children }) {
 }
 
 export function Sidebar({
+  // The plot view takes the panel's place while it is open. The panel stays
+  // mounted, so its stage, its open sections and its filter are kept.
+  covered = false,
+  // The pens the plot view maps the inks to, for the ink strip under SVG.
+  penLibrary = null,
   terrain, setTerrain,
   style,   setStyle,
   points,  setPoints,
@@ -925,7 +929,7 @@ export function Sidebar({
   onSaveProject, onOpenProject,
   // The plotter preflight: a run of the SVG pipeline that writes no file, and
   // the four numbers it comes back with.
-  onPreflight, plotStats,
+  onOpenPlot, plotStats,
   externalPresets,
   onReset,
   onResetSection,
@@ -1454,39 +1458,6 @@ export function Sidebar({
   const ss = (v) => { leftPreset(); setStyle(p => ({ ...p, ...v })) }
   const sp = (v) => { leftPreset(); setPoints(p => ({ ...p, ...v })) }
   const sv = (v) => { leftPreset(); setView(p => ({ ...p, ...v })) }
-  /*
-   * Recommended values, in two preflights. The first measures the strokes as
-   * the plate draws them, which tells strays from dots. The values are set
-   * from that and the pen tip, and the second preflight shows what they did.
-   */
-  const [recommending, setRecommending] = useState(false)
-  const [recommended, setRecommended] = useState(null)
-  const recommendStep = useRef(null)
-  const recommendPlotValues = () => {
-    recommendStep.current = 'measure'
-    setRecommending(true)
-    if (onPreflight() === false) { recommendStep.current = null; setRecommending(false) }
-  }
-  useEffect(() => {
-    if (recommendStep.current !== 'measure' || !plotStats) return
-    const pen = view.plotPenMm ?? 0.3
-    const values = recommendPlot({ penMm: pen, lengthsMm: plotStats.lengthsMm })
-    recommendStep.current = 'show'
-    setRecommended({ pen, dots: values.plotMinLengthMm === 0 })
-    sv(values)
-  }, [plotStats]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (recommendStep.current !== 'show') return
-    recommendStep.current = null
-    setRecommending(false)
-    onPreflight()
-  }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
-  const asDrawnPlotValues = () => {
-    recommendStep.current = null
-    setRecommended({ asDrawn: true })
-    sv(AS_DRAWN)
-  }
-
   // The panel's own share of a reset: the preset tiles have to stop pointing at
   // a look the settings no longer hold.
   const handleResetAll = () => {
@@ -1891,7 +1862,7 @@ export function Sidebar({
     <>
       <PanelStyles />
 
-      <button type="button" data-testid="sidebar-toggle" onClick={() => setOpen(o => !o)}
+      {!covered && <button type="button" data-testid="sidebar-toggle" onClick={() => setOpen(o => !o)}
         aria-expanded={open} aria-controls="hm-panel"
         title={open ? 'Hide the panel  \\' : 'Show the panel  \\'}
         aria-label={open ? 'Hide the panel' : 'Show the panel'}
@@ -1909,9 +1880,10 @@ export function Sidebar({
           transition:'right .26s cubic-bezier(.2,.8,.2,1), color .15s',
         }}
         onMouseEnter={e => { e.currentTarget.style.color = STRONG }}
-        onMouseLeave={e => { e.currentTarget.style.color = MUTED }}>{open ? '▶' : '◀'}</button>
+        onMouseLeave={e => { e.currentTarget.style.color = MUTED }}>{open ? '▶' : '◀'}</button>}
 
-      <aside id="hm-panel" aria-label="Controls" style={{
+      <aside id="hm-panel" aria-label="Controls" inert={covered} aria-hidden={covered || undefined} style={{
+        ...(covered && { visibility: 'hidden' }),
         position:'fixed', right:0, top:0, width:W, height:'100%',
         // The colour alone, so the stylesheet can lay the contour sheet over it.
         backgroundColor: BG, color: TEXT, zIndex:1000,
@@ -3921,7 +3893,7 @@ export function Sidebar({
               </Btn>
               <div data-testid="export-svg-summary" style={{ marginTop:6, fontSize:11, color: DIM, fontFamily: MONO, fontVariantNumeric:'tabular-nums' }}>
                 {plotStats
-                  ? `${plotStats.pens} pen layer${plotStats.pens === 1 ? '' : 's'} · ${view.plotWidthMm ?? 297} mm · ${plotStats.strokes.toLocaleString()} strokes`
+                  ? `${plotStats.pens} ${view.plotPens ? 'pen' : 'layer'}${plotStats.pens === 1 ? '' : 's'} · ${view.plotWidthMm ?? 297} mm · ${plotStats.strokes.toLocaleString()} strokes`
                   : `${view.plotWidthMm ?? 297} mm · ${segs} segments`}
               </div>
               {/* The name it lands under, before it lands: the look is in it, so
@@ -3940,26 +3912,25 @@ export function Sidebar({
                   lives in Frame and its width up here, and a plot is one
                   decision about both. */}
               <button type="button" data-testid="export-extent"
-                onClick={() => {
-                  goStage(5)
-                  setSec(prev => ({ ...prev, paper: true }))
-                  requestAnimationFrame(() => {
-                    document.querySelector('[data-testid="section-paper"]')
-                      ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-                  })
-                }}
-                title="Open Frame › Paper"
+                onClick={() => onOpenPlot?.()}
+                title="Open the plot view, where the paper size is set"
                 style={{ display:'block', marginTop:2, background:'none', border:'none', padding:0, cursor:'pointer',
                          fontFamily:'inherit', fontSize:11, color: MUTED, textAlign:'left' }}>
                 {view.showFrame
-                  ? `Cuts at the frame: ${PAPERS[view.framePaper ?? 'iso']?.label ?? 'custom'}, ${view.frameLandscape ? 'landscape' : 'portrait'}.`
+                  ? (() => {
+                      const s = sheetOf(view)
+                      const name = PAPER_SIZES.find((q) => q.id === s.id)?.label ?? PAPERS[view.framePaper ?? 'iso']?.label ?? 'custom'
+                      const mm = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : v.toFixed(1))
+                      return `Cuts at the paper: ${name} ${view.frameLandscape ? 'landscape' : 'portrait'}, ${mm(s.w)} × ${mm(s.h)} mm.`
+                    })()
                   : 'Writes the full canvas (no paper frame).'}
                 {/* Said as the action it is, in the text colour and underlined,
                     so it reads as a way somewhere and not as the caption's end. */}
                 <span style={{ color: TEXT, textDecoration:'underline', textUnderlineOffset:3,
-                  textDecorationColor: MUTED, marginLeft:6, whiteSpace:'nowrap' }}>Frame › Paper</span>
+                  textDecorationColor: MUTED, marginLeft:6, whiteSpace:'nowrap' }}>Plot view › Paper</span>
               </button>
               <PenStrip pens={pens} style={style}
+                penMode={view.plotPens && penLibrary?.length ? { library: penLibrary, map: view.plotPenMap ?? {} } : null}
                 onOneInk={(mode) => ss({ [`hypso${mode}`]: false })}
                 onOpenMark={(mode) => {
                   const row = PANEL_MODES.find((r) => r[1] === `enabled${mode}`)
@@ -4012,160 +3983,40 @@ export function Sidebar({
 
           <Section title="Plot" open={sec.plot} onToggle={() => tog('plot')}>
             {/* ── The plot ─────────────────────────────────────────────────
-                The stated audience of this whole tool is a pen plotter, and
-                until now nothing here said what a plot would cost. Two numbers
-                decide whether it takes twenty minutes or ninety: the ink laid
-                down, which the drawing fixes, and the distance the carriage
-                covers between strokes with the pen in the air, which is an
-                ordering problem nobody had looked at. See utils/penRoute.js. */}
-            {/* Under Export and shut by default: the sheet, the order and the
-                clean-up are SVG choices that only a plot needs. Its header says
-                the sheet and the pen while it is shut. */}
+                Every setting that only a plot needs lives in the plot view:
+                the pens, the carousel, the clean-up, the area fill, the
+                plotter's speeds and what the plot costs, beside the sheet as
+                the plotter will draw it. Here are only the way there and the
+                two settings that change this viewport. */}
             <div>
-              <InlineSl label="Sheet width" testId="plot-width"
-                help="How wide the plot is on paper. The SVG page is this wide in millimetres, and its height follows the drawing, so an A4 portrait page is 210 mm. Everything physical reads it: the pen widths in the layer names, the time below, and the map ratio in Map Elements."
-                min={50} max={1200} step={1} value={view.plotWidthMm ?? 297}
-                onChange={v => sv({ plotWidthMm: Math.round(v) })} fmt={v => Math.round(v) + ' mm'} />
-              <InlineSl label="Pen tip" testId="plot-pen"
-                help="The width your pen draws on paper. Recommended values reads it to set the clean-up below, and Pen preview draws the lines at it. The SVG keeps the plate's own stroke widths."
-                min={0.05} max={2} step={0.05} value={view.plotPenMm ?? 0.3}
-                onChange={v => sv({ plotPenMm: v })} fmt={v => v.toFixed(2) + ' mm'} />
+              <Btn size="lg" block onClick={onOpenPlot} data-testid="plot-open" style={{ width: '100%' }}>
+                Open plot view<Key>P</Key>
+              </Btn>
+              <div data-testid="plot-summary" style={{ marginTop: 6, marginBottom: 8, fontSize: 11, color: MUTED, lineHeight: 1.45 }}>
+                {view.plotPens
+                  ? `Plots with pens from the library, on a ${view.plotWidthMm ?? 297} mm sheet.`
+                  : `Plots in the plate's own inks, on a ${view.plotWidthMm ?? 297} mm sheet. The plot view maps them to real pens.`}
+              </div>
+              {/* With pens each ink has its pen's width, so one tip would only
+                  contradict the library. */}
+              {view.plotPens ? (
+                <div data-testid="plot-pen-from-pens"><Note>Each ink draws at the width of its pen in the plot view.</Note></div>
+              ) : (
+                <InlineSl label="Pen tip" testId="plot-pen"
+                  help="The width your pen draws on paper, for the Pen preview below and for Recommended values in the plot view. With Plot with pens on, each ink uses its own pen's width instead."
+                  min={0.05} max={2} step={0.05} value={view.plotPenMm ?? 0.3}
+                  onChange={v => sv({ plotPenMm: v })} fmt={v => v.toFixed(2) + ' mm'} />
+              )}
               <Tog label="Pen preview" testId="plot-pen-preview" small
-                help="Draws every line on screen at the pen tip's width on paper, so you can judge how much detail the pen can show. It reads the sheet width and the paper frame, and follows the window size. Without a frame it uses the whole canvas, which is only an estimate. The SVG keeps the stroke widths set in each mode."
+                help="Draws every line on screen at the pen's width on paper: the pen tip, or with Plot with pens each ink's own pen. So you can judge how much detail the pen can show. It reads the sheet width and the paper frame, and follows the window size. Without a frame it uses the whole canvas, which is only an estimate. The plot view shows the sheet exactly."
                 checked={!!view.plotPenPreview} onChange={v => sv({ plotPenPreview: v })} />
               {(() => {
                 const pxPerMm = sheetPx / Math.max(1, view.plotWidthMm ?? 297)
                 const pen = view.plotPenMm ?? 0.3
                 return <div data-testid="plot-pen-px"><Note>
-                  {`Pen ${pen.toFixed(2)} mm = ${(pen * pxPerMm).toFixed(2)} px on screen · 1 px = ${(1 / pxPerMm).toFixed(2)} mm on paper${view.showFrame ? '' : ' (no frame: estimate)'}`}
+                  {`${view.plotPens ? '' : `Pen ${pen.toFixed(2)} mm = ${(pen * pxPerMm).toFixed(2)} px on screen · `}1 px = ${(1 / pxPerMm).toFixed(2)} mm on paper${view.showFrame ? '' : ' (no frame: estimate)'}`}
                 </Note></div>
               })()}
-              <div style={{ display: 'flex', gap: 4, marginBottom: 4 }}>
-                <Btn onClick={recommendPlotValues} disabled={recommending} data-testid="plot-recommend" style={{ flex: 2 }}>
-                  {recommending ? 'Measuring…' : 'Recommended values'}
-                </Btn>
-                <Btn onClick={asDrawnPlotValues} disabled={recommending} data-testid="plot-as-drawn" style={{ flex: 1 }}
-                  title="Turns plotter order and all clean-up off, and sets passes to 1. The SVG then has the strokes as the plate draws them.">
-                  As drawn
-                </Btn>
-              </div>
-              <div data-testid="plot-recommend-note" style={{ fontSize: 10, color: MUTED, lineHeight: 1.45, marginBottom: 8 }}>
-                {recommended?.asDrawn
-                  ? 'Clean-up off. The SVG has the strokes as the plate draws them.'
-                  : recommended
-                  ? `Set for a ${recommended.pen.toFixed(2)} mm pen${recommended.dots ? ', min length off: most strokes are shorter than the pen' : ''}.`
-                  : 'Recommended values measures the strokes, then sets plotter order and the clean-up from the pen tip. As drawn turns them all off.'}
-              </div>
-              <SegRow label="Layers" testIdPrefix="plot-group"
-                help="How the SVG's layers are arranged. By layer gives one top layer per pen layer: each mode, copy, vector layer and ink. By ink gives one top layer per ink, with the layers drawn in that ink inside it, so a plotter that plots by layer changes the pen once per ink. Layers that hold more than one ink, such as a graded ramp, go in a last group."
-                options={[['By layer', 'layer'], ['By ink', 'ink']]}
-                value={view.plotGroupBy ?? 'layer'} onChange={(v) => sv({ plotGroupBy: v })} />
-              <Tog label="Plotter order" testId="plot-order" small
-                help="Re-orders the strokes inside each pen layer so the carriage travels less, drawing any stroke backwards if its far end is nearer. Off by default: where two strokes of different colours cross, the order decides which ink is on top — on screen and on paper alike — so it is your call, not the exporter's. Filled areas are never reordered."
-                checked={!!view.plotPenOrder} onChange={v => sv({ plotPenOrder: v })} />
-              <InlineSl label="Join gap" testId="plot-join-gap"
-                help="Joins a stroke to the next one of the same ink when the gap between them on paper is this small or smaller, so the pen stays down across it. Best with Plotter order on, which puts near ends next to each other. Off at 0."
-                min={0} max={2} step={0.05} value={view.plotJoinGapMm ?? 0}
-                onChange={v => sv({ plotJoinGapMm: v })} fmt={v => (v > 0 ? v.toFixed(2) + ' mm' : 'off')} />
-              <InlineSl label="Min length" testId="plot-min-length"
-                help="Leaves out strokes shorter than this on paper. Each one costs a pen lift and adds almost nothing to the picture. Off at 0."
-                min={0} max={5} step={0.05} value={view.plotMinLengthMm ?? 0}
-                onChange={v => sv({ plotMinLengthMm: v })} fmt={v => (v > 0 ? v.toFixed(2) + ' mm' : 'off')} />
-              <InlineSl label="Simplify" testId="plot-simplify"
-                help="Removes points that lie closer than this on paper to the line through their neighbours, so the SVG is smaller and loads faster in plotter software. A pen cannot draw the difference at 0.05 mm. Off at 0."
-                min={0} max={0.5} step={0.01} value={view.plotSimplifyMm ?? 0}
-                onChange={v => sv({ plotSimplifyMm: v })} fmt={v => (v > 0 ? v.toFixed(2) + ' mm' : 'off')} />
-              <InlineSl label="Dedupe" testId="plot-dedupe"
-                help="Leaves out ink that another stroke of the same pen layer already draws within this distance on paper, such as the border two areas share. The first stroke is kept. Off at 0."
-                min={0} max={1} step={0.05} value={view.plotDedupeMm ?? 0}
-                onChange={v => sv({ plotDedupeMm: v })} fmt={v => (v > 0 ? v.toFixed(2) + ' mm' : 'off')} />
-              <InlineSl label="Passes" testId="plot-passes"
-                help="Draws every stroke this many times, back and forth with the pen down, for an ink too light to cover in one pass. The pen lifts no more often."
-                min={1} max={4} step={1} value={view.plotPasses ?? 1}
-                onChange={v => sv({ plotPasses: Math.round(v) })} fmt={v => `${Math.round(v)}×`} />
-              {/* Only while a mode that exports filled areas is drawing. It is an
-                  SVG-only choice, so the viewport looks the same either way. */}
-              {(style.enabledIndexed || style.enabledMineral || style.enabledCover || style.enabledShed) && (
-                <div data-testid="plot-area-fill" style={{ marginBottom:6 }}>
-                  <div style={{ fontSize:11, color: DIM, margin:'2px 0 5px' }}>Filled areas in the SVG</div>
-                  <SegGroup label="Filled areas in the SVG" options={[['Fill', 'solid'], ['Hatch', 'hatch']]}
-                    testIdOf={(m) => `plot-fill-${m}`} value={view.plotAreaFill ?? 'solid'}
-                    onChange={(m) => sv({ plotAreaFill: m })} style={{ marginBottom: 8 }} />
-                  {view.plotAreaFill === 'hatch' && (
-                    <>
-                      <InlineSl label="Pitch" testId="plot-hatch-pitch"
-                        help="Distance between hatch lines on paper, for an ink at full contrast with the paper. A lighter ink is hatched more openly, and the darkest inks are cross-hatched. Set it near your pen width for a solid tone."
-                        min={0.2} max={5} step={0.05} value={view.plotHatchPitch ?? 0.8}
-                        onChange={v => sv({ plotHatchPitch: v })} fmt={v => v.toFixed(2) + ' mm'} />
-                      <InlineSl label="Angle" min={0} max={180} step={1} value={view.plotHatchAngle ?? 45}
-                        onChange={v => sv({ plotHatchAngle: Math.round(v) })} fmt={v => `${Math.round(v)}°`} />
-                    </>
-                  )}
-                </div>
-              )}
-              {(() => {
-                const down = view.plotDownSpeed ?? 120, up = view.plotUpSpeed ?? 250, lift = view.plotLiftSeconds ?? 0.3
-                return (
-                  <Fold title="Plotter speed" testId="plot-speeds"
-                    readout={`${down} / ${up} mm/s · ${lift.toFixed(2)} s`}
-                    active={down !== 120 || up !== 250 || lift !== 0.3}>
-                    <InlineSl label="Pen-down speed" testId="plot-down-speed"
-                      help="How fast the pen moves while it draws, in millimetres per second. Set the value your plotter software uses. Only the time estimate after Preflight reads it."
-                      min={10} max={500} step={5} value={down}
-                      onChange={v => sv({ plotDownSpeed: Math.round(v) })} fmt={v => Math.round(v) + ' mm/s'} />
-                    <InlineSl label="Pen-up speed" testId="plot-up-speed"
-                      help="How fast the carriage travels between strokes with the pen raised, in millimetres per second. Only the time estimate reads it."
-                      min={10} max={1000} step={5} value={up}
-                      onChange={v => sv({ plotUpSpeed: Math.round(v) })} fmt={v => Math.round(v) + ' mm/s'} />
-                    <InlineSl label="Lift time" testId="plot-lift-time"
-                      help="The seconds one pen lift and drop take together. Every stroke costs one, so on a field of many short strokes or dots this decides most of the plot time."
-                      min={0} max={2} step={0.05} value={lift}
-                      onChange={v => sv({ plotLiftSeconds: v })} fmt={v => v.toFixed(2) + ' s'} />
-                  </Fold>
-                )
-              })()}
-              <Btn block onClick={onPreflight} data-testid="preflight" style={{ marginTop: 8 }}>Preflight</Btn>
-              <div data-testid="preflight-readout" style={{ marginTop:6, fontSize:11, color: MUTED, lineHeight:1.6 }}>
-                {!plotStats ? (
-                  'Measures the file a plotter would be given — after occlusion and the frame.'
-                ) : (() => {
-                  const width = view.plotWidthMm ?? 297
-                  const now = plotEstimate({
-                    ink: plotStats.ink,
-                    travel: view.plotPenOrder ? plotStats.travelOrdered : plotStats.travelAsBuilt,
-                    widthPx: plotStats.width, widthMm: width,
-                    strokes: plotStats.strokes, penChanges: Math.max(0, plotStats.pens - 1),
-                    downSpeed: view.plotDownSpeed ?? 120, upSpeed: view.plotUpSpeed ?? 250,
-                    liftSeconds: view.plotLiftSeconds ?? 0.3,
-                  })
-                  const mm = (px) => (px * width) / Math.max(1, plotStats.width)
-                  const metres = (px) => `${(mm(px) / 1000).toFixed(1)} m`
-                  const saved = plotStats.travelAsBuilt > 0
-                    ? 1 - plotStats.travelOrdered / plotStats.travelAsBuilt : 0
-                  return (<>
-                    <div>{`${plotStats.strokes.toLocaleString()} strokes · ${plotStats.pens} pen${plotStats.pens === 1 ? '' : 's'}`}</div>
-                    <div>{`ink ${metres(plotStats.ink)} · pen up ${metres(view.plotPenOrder ? plotStats.travelOrdered : plotStats.travelAsBuilt)}`}</div>
-                    <div style={{ color: DIM }}>
-                      {now ? `about ${now.minutes < 1 ? '<1' : Math.round(now.minutes)} min at ${view.plotDownSpeed ?? 120} mm/s` : ''}
-                    </div>
-                    {/* The saving, said only while it is still on the table. */}
-                    {!view.plotPenOrder && saved > 0.02 && (
-                      <div style={{ color: ACCENT_TEXT }}>
-                        {`Plotter order would cut the pen-up travel by ${Math.round(saved * 100)}%`}
-                      </div>
-                    )}
-                    {(plotStats.joined > 0 || plotStats.dropped > 0 || plotStats.dedupedPx > 0) && (
-                      <div data-testid="preflight-cleanup">
-                        {[plotStats.joined > 0 && `${plotStats.joined.toLocaleString()} joined`,
-                          plotStats.dropped > 0 && `${plotStats.dropped.toLocaleString()} short strokes left out`,
-                          plotStats.dedupedPx > 0 && `${metres(plotStats.dedupedPx)} drawn twice left out`]
-                          .filter(Boolean).join(' · ')}
-                      </div>
-                    )}
-                    {plotStats.dashed && <div>a dashed layer is counted as solid, and is not cleaned up</div>}
-                  </>)
-                })()}
-              </div>
             </div>
           </Section>
 

@@ -124,7 +124,7 @@ export const SECTION_TERMS = {
   'Mirror':           'symmetry kaleidoscope reflect octants axis',
   'Soundscapes':      'audio mp3 wav spectrogram fft playback freeze disc similarity weave strata noise gate music',
   'Hydraulic Erosion':'droplets rain simulation inertia capacity deposition evaporation weathering',
-  'Plot':             'plotter pen tip nib preflight order route travel ink sheet width millimetres estimate time join gap min length simplify clean up recommended hatch fill vpype dedupe duplicate overlap multipass passes',
+  'Plot':             'plotter pen tip nib preflight order route travel ink sheet width millimetres estimate time join gap min length simplify clean up recommended hatch fill vpype dedupe duplicate overlap multipass passes pens pen library carousel slot taps solid point plot view',
   'Export':           'svg png stl webm print heightmap preset save load download video recording metadata reopen embedded settings project file',
   'Fetch':            'fetch download dem terrain elevation place name search geocode nominatim openstreetmap mountain summit valley town tiles terrarium aws online',
   'Extent':           'extent bbox bounding box provenance source layers coverage where place latitude longitude crs projection credit imagery land cover map features size km',

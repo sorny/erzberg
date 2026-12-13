@@ -72,6 +72,12 @@ export async function resetToDefaults(page) {
  * inserted in front of it, and the tab's own handle is its name.
  */
 export async function openStage(page, name) {
+  // The plot view covers the panel while it is open; a user closes it first.
+  const plotView = page.locator('[data-testid="plot-view"]')
+  if (await plotView.isVisible()) {
+    await page.click('[data-testid="plot-close"]')
+    await plotView.waitFor({ state: 'detached', timeout: 15_000 })
+  }
   const tab = page.locator(`[data-testid="stage-tab-${name}"]`)
   await tab.waitFor({ state: 'visible', timeout: 15_000 })
   await tab.click()
@@ -226,4 +232,26 @@ export async function waitForApp(page, timeout = 30_000) {
 export async function clickExport(page, id) {
   await openStage(page, 'output')
   await page.click(`[data-testid="export-${id}"]`)
+}
+
+/**
+ * Opens the plot view from Output › Plot, as a user does, and waits for its
+ * first sheet. Safe to call with the view already open.
+ */
+export async function openPlotView(page) {
+  const view = page.locator('[data-testid="plot-view"]')
+  if (await view.isVisible()) {
+    await page.locator('[data-testid="preflight-readout"]').getByText('pen up').waitFor({ timeout: 90_000 })
+    return
+  }
+  await openStage(page, 'output')
+  const section = page.locator('[data-testid="section-plot"]')
+  await section.scrollIntoViewIfNeeded()
+  if ((await section.getAttribute('aria-expanded')) !== 'true') {
+    await section.click()
+    await page.waitForTimeout(300)
+  }
+  if (!(await page.locator('[data-testid="plot-view"]').isVisible())) await page.click('[data-testid="plot-open"]')
+  await page.locator('[data-testid="plot-view"]').waitFor({ state: 'visible', timeout: 15_000 })
+  await page.locator('[data-testid="preflight-readout"]').getByText('pen up').waitFor({ timeout: 90_000 })
 }

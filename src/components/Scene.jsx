@@ -122,6 +122,8 @@ export function Scene({
   // A preflight runs the SVG pipeline and writes nothing, so the panel can say
   // what a plot costs before anyone commits a pen to paper.
   preflightTrigger, onPlotStats,
+  // The plot view: its preview is the SVG as a string, drawn with the pens.
+  plotPreviewTrigger, onPlotPreview, penLibrary,
   bgGradientStops,
   // The look as a plain object, built once in App.jsx. Turned into a chunk here
   // for the PNG and into a comment for the SVG — one payload, two containers.
@@ -781,7 +783,7 @@ export function Scene({
    * `setTimeout` yields to the browser so the loading overlay can paint before
    * the run blocks the main thread.
    */
-  const runSvgExport = (measureOnly) => {
+  const runSvgExport = (measureOnly, preview = false) => {
     const { width, height } = gl.domElement
     const groupMatrix = groupRef.current ? groupRef.current.matrixWorld.clone() : null
     // weight/opacity/dash live in params (not the worker geometry) — resolve per layer id.
@@ -809,6 +811,9 @@ export function Scene({
       let status = 'done', failure = null
       try {
       const { exportSVG } = await import('../utils/svgExport')
+      // The anaglyph is two eyes in one file and keeps its filter inks; the
+      // preview shows one eye of it.
+      const anaglyph = !!p.anaglyph && !p.showRawTerrain
       status = await exportSVG({
         // The export paces itself and reports where it is; both are how the page
         // survives a dense plate that used to block the main thread outright.
@@ -822,16 +827,21 @@ export function Scene({
         sheetMarks: marks,
         sheetMarkColor: p.frameMarkColor ?? '#000000',
         penOrder: !!p.plotPenOrder, measureOnly, onStats: onPlotStats,
+        output: preview ? 'string' : 'download',
+        pens: p.plotPens && !anaglyph && penLibrary?.length
+          ? { library: penLibrary, map: p.plotPenMap ?? {}, slots: p.plotSlots ?? {}, off: p.plotPensOff ?? {}, cross: p.plotHatchRule ?? 'auto' }
+          : null,
         groupBy: p.plotGroupBy ?? 'layer',
         simplifyMm: p.plotSimplifyMm, minLengthMm: p.plotMinLengthMm, joinGapMm: p.plotJoinGapMm,
         dedupeMm: p.plotDedupeMm, passes: p.plotPasses,
+        cleanup: p.plotCleanup ?? 'custom', penTipMm: p.plotPenMm ?? 0.3,
         areaFill: p.plotAreaFill, hatchPitchMm: p.plotHatchPitch, hatchAngle: p.plotHatchAngle,
         sheetMm: p.plotWidthMm,
         // The anaglyph runs the whole pipeline twice, once per eye, so the
         // exporter needs the separation and the two filter inks as well as the
         // switch. `rotation` and the raster size are what put the stereo axis
         // horizontal on the page, exactly as they do in the viewport.
-        anaglyph: !!p.anaglyph && !p.showRawTerrain,
+        anaglyph: anaglyph && !preview,
         anaglyphEye: p.anaglyphEye, anaglyphLeft: p.anaglyphLeft, anaglyphRight: p.anaglyphRight,
         rotation: p.rotation, imageWidth: p.imageWidth, imageHeight: p.imageHeight,
         bgColor: p.bgColor, bgGradient: p.bgGradient, bgGradientStops,
@@ -883,6 +893,10 @@ export function Scene({
         particleSegments:  p.showPoints && particleRef.current ? particleRef.current.getSegments() : null,
         baseName:          exportBaseName,
       })
+      if (preview && status && typeof status === 'object') {
+        onPlotPreview?.(status)
+        status = 'previewed'
+      }
       } catch (err) {
         console.error('[SVG] Export failed:', err)
         status = 'failed'
@@ -901,6 +915,8 @@ export function Scene({
   useEffect(() => { if (svgTrigger) runSvgExport(false) }, [svgTrigger])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (preflightTrigger) runSvgExport(true) }, [preflightTrigger])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (plotPreviewTrigger) runSvgExport(false, true) }, [plotPreviewTrigger])
 
   // PNG exports. Deferred a tick for the same reason the SVG export is: the whole
   // capture is synchronous, so without the yield the overlay announcing it is
@@ -1096,7 +1112,7 @@ export function Scene({
         </GizmoHelper>
       )}
       <group ref={groupRef}>
-        <HeightmapLines lineGeo={lineGeo} surfaceGeo={surfaceGeo} p={p} profileClickRef={profileClickRef} />
+        <HeightmapLines lineGeo={lineGeo} surfaceGeo={surfaceGeo} p={p} profileClickRef={profileClickRef} penLibrary={penLibrary} />
         <ParticleSystem ref={particleRef} terrain={terrain} p={p} audioLive={audioLive} />
         {/* Inside the same group as the drawn layers so mirroring and the
             camera rig move it with them, but outside lineGeo so it never

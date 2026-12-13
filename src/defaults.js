@@ -1034,17 +1034,27 @@ export const VIEW_DEF = {
   plotJoinGapMm: 0,
   plotDedupeMm: 0,
   plotPasses: 1,
+  // 'pen' fits the clean-up to each layer's own pen (Recommended values);
+  // 'custom' uses the four values above as they are set.
+  plotCleanup: 'custom',
+  // Pens switched off in the plot view, by pen id: they keep their slot and
+  // are left out of the file, to plot the sheet one pen at a time.
+  plotPensOff: {},
   // The pen's tip width in mm. Recommended values and Pen preview read it:
   // the SVG keeps the stroke widths of the plate.
   plotPenMm: 0.3,
-  // The plotter's speeds for the time estimate: pen down and pen up in mm/s,
-  // and the seconds one lift and drop take. Only the preflight reads them.
-  plotDownSpeed: 120,
-  plotUpSpeed: 250,
-  plotLiftSeconds: 0.3,
+  // The plotter's speeds and lift time are not here: they belong to the
+  // plotter, not to a plate. See utils/plotterProfile.js.
   // Draws every line on screen at the pen tip's width on paper. Screen only.
   plotPenPreview: false,
   // Filled areas (Indexed, Mineral, Land cover, Watershed) as a fill or as hatch
   // strokes a pen can draw. The pitch is millimetres on paper at full contrast.
   plotAreaFill: 'solid', plotHatchPitch: 0.8, plotHatchAngle: 45,
+  // Real pens, set in the plot view. Off, the SVG keeps the plate's inks. On,
+  // each ink plots with a pen from the library (utils/penLibrary.js): the one
+  // mapped to it in `plotPenMap` (ink hex, or `layer:<id>` for a layer in many
+  // inks, to a pen id), else the nearest by colour. `plotSlots` holds the
+  // carousel slots set by hand, pen id to slot. `plotHatchRule` crosses the
+  // hatch of dark areas: auto above half tone, never or always.
+  plotPens: false, plotPenMap: {}, plotSlots: {}, plotHatchRule: 'auto',
 }

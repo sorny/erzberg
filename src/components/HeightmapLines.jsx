@@ -15,7 +15,8 @@ import { isDarkBackground } from '../utils/colorUtils'
 import { VectorHighlight } from './VectorHighlight'
 import { drawn } from '../automation'
 import { raisedOccludes } from '../utils/builders/lift'
-import { penPreviewPx } from '../utils/frame'
+import { penPreviewScale } from '../utils/frame'
+import { penOfLayer } from '../utils/penLibrary'
 
 /**
  * A line layer as round dots: one near-zero segment per dot, spaced `spacing`
@@ -815,7 +816,7 @@ function LineLayer({ layer, weight, dotWeight = weight, dotStep, opacity, dash, 
   )
 }
 
-export function HeightmapLines({ lineGeo, surfaceGeo, p, profileClickRef }) {
+export function HeightmapLines({ lineGeo, surfaceGeo, p, profileClickRef, penLibrary = null }) {
   const { size, gl, invalidate } = useThree()
   // Tells `settle()` which state the canvas has committed (see `drawn`).
   useLayoutEffect(() => { drawn.mounted = true; drawn.lineGeo = lineGeo })
@@ -852,9 +853,17 @@ export function HeightmapLines({ lineGeo, surfaceGeo, p, profileClickRef }) {
    * massif.
    */
   const anaglyph = !!p.anaglyph && !p.showRawTerrain
-  const penPx = penPreviewPx(p, size.width, size.height)
+  // Pen preview: screen pixels per paper millimetre, or null when it is off.
+  // With pens, each layer draws at its own pen's width; without, at the tip.
+  const penScale = penPreviewScale(p, size.width, size.height)
+  const withPens = penScale != null && !!p.plotPens && !anaglyph && penLibrary?.length > 0
+  const penPxOf = (layerId, hex) => {
+    if (penScale == null) return null
+    const mm = withPens ? (penOfLayer(layerId, hex, p.plotPenMap, penLibrary)?.width ?? p.plotPenMm ?? 0.3) : (p.plotPenMm ?? 0.3)
+    return Math.max(0.1, mm * penScale)
+  }
   // A uniform, so nothing tells the on-demand loop it changed.
-  useLayoutEffect(() => { penCaps.value = penPx != null ? 1 : 0; invalidate() }, [penPx, invalidate])
+  useLayoutEffect(() => { penCaps.value = penScale != null ? 1 : 0; invalidate() }, [penScale, invalidate])
   /**
    * Which way the two filters combine, decided by the paper.
    *
@@ -907,8 +916,8 @@ export function HeightmapLines({ lineGeo, surfaceGeo, p, profileClickRef }) {
         const style = layerStyle(layer.id, p)
         // Pen preview: every stroke at the pen tip's width on paper. Screen only,
         // because the SVG takes its widths from `lineStyles`, not from here.
-        const weight = penPx ?? style.weight
         const { opacity, dash, color, blending, fillColor, fillOpacity, strokeOutside, halo } = style
+        const weight = penPxOf(layer.id, color) ?? style.weight
         /*
          * An anaglyph draws every layer twice, and that is the whole of it.
          *

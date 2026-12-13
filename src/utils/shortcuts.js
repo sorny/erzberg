@@ -65,6 +65,7 @@ export const SHORTCUTS = [
     group: 'Export',
     rows: [
       { keys: ['1'], codes: ['Digit1'], label: 'SVG' },
+      { keys: ['P'], codes: ['KeyP'], label: 'Plot view', note: 'open and close; Esc closes it' },
     ],
   },
   {

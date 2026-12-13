@@ -42,6 +42,17 @@ background. A spec that reads pixels, the GPU, a download or audio goes in the
 - **SVG is the last step.** Do not write G-code or HPGL. Path work that plotter
   tools such as vpype also do (sort, merge, simplify, dedupe, multipass) is in scope.
 - **Licence is MIT.** Do not propose a change.
+- **Pens in the SVG.** With *Plot with pens*, the top layer number is the
+  carousel slot, and the label order is slot, hex, `cm/s`, `mm`, then the pen
+  name (a plotter driver takes the first match of each). A dot is a tap, `M x,y h0`,
+  never a `<circle>`. Plot settings belong in `PlotView.jsx`, not the panel.
+  Plotter values (speeds, lift time) live in `utils/plotterProfile.js`, like the
+  pen library, and never in `VIEW_DEF`. The screen measure for 1:1 lives in
+  `utils/screenScale.js`, in device pixels per mm, so a browser zoom keeps it.
+  The repository is public: the starting pens (`DEFAULT_PENS`) and the plotter
+  defaults stay generic and unmeasured. A person's own pens and plotter travel
+  in a setup file (`utils/plotterSetup.js`), kept as `*.local.json`, which is
+  gitignored.
 
 ## Releases
 

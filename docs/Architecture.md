@@ -246,12 +246,20 @@ Two things come from the preset set and are not written by hand:
 Every exporter reads the derived terrain, so upstream features (clip, erosion,
 mirror, soundscapes) need no exporter support.
 
-### Preflight
+### Preflight and the plot view
 
 *Preflight* runs `exportSVG` with `measureOnly: true`. It builds the whole file
 after occlusion, frame clip and `joinRuns`, and writes nothing. Anything cheaper
 measures a different drawing. The figures clear when `lineGeo` or `view`
 changes.
+
+The plot view (`components/PlotView.jsx`) runs `exportSVG` with
+`output: 'string'` through the same export slot, and shows the string as an
+image. It builds again 500 ms after a change. A generation counter in `App.jsx`
+marks a sheet from older settings as stale. With `pens` set, the exporter maps
+each ink to a pen (`utils/penLibrary.js`), hatches areas with `penHatchPlan`,
+writes dots as taps, and groups the layers by pen with `penTree`. See
+[Plotting](Plotting.md).
 
 ### Pen order
 

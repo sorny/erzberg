@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { openStage, resetToDefaults } from './helpers.js'
+import { openPlotView, openStage, resetToDefaults } from './helpers.js'
 
 /**
  * What the three blocking colour modes put in an SVG.
@@ -166,10 +166,8 @@ test('switching occlusion off exports whole areas instead of what the camera see
 test('hatch turns every fill into strokes a pen can draw', async ({ page }) => {
   await boot(page)
   await setSwitch(page, 'Mode: Watershed', 'Enabled', true)
-  await openStage(page, 'output')
-  // Plot starts shut, and the fill choice is inside it.
-  const plot = page.locator('[data-testid="section-plot"]')
-  if ((await plot.getAttribute('aria-expanded')) !== 'true') await plot.click()
+  // The fill choice is in the plot view.
+  await openPlotView(page)
   await page.click('[data-testid="plot-fill-hatch"]')
   await page.waitForTimeout(3500)
   const svg = await exportSvg(page)

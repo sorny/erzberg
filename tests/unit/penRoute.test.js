@@ -8,7 +8,7 @@
  * changing the ink laid down. Every test here is one of those four things.
  */
 import { describe, expect, it } from 'vitest'
-import { bridgeRuns, dedupeRuns, dropShortRuns, multipassRuns, orderRuns, plotEstimate, recommendPlot, AS_DRAWN, reloopRuns, routeStats, simplifyRuns } from '../../src/utils/penRoute'
+import { bridgeRuns, dedupeRuns, dropShortRuns, multipassRuns, orderRuns, plotEstimate, recommendPlot, AS_DRAWN, reloopRuns, routeStats, simplifyRuns, cleanupFor } from '../../src/utils/penRoute'
 import { VIEW_DEF } from '../../src/defaults'
 
 /** A horizontal stroke of length `len` starting at (x, y). */
@@ -145,8 +145,8 @@ describe('plotEstimate', () => {
     expect(e.minutes * 60).toBeCloseTo(300 / 60 + 150 / 500 + 10, 6)
   })
 
-  it('opens with the panel defaults equal to its own', () => {
-    expect([VIEW_DEF.plotDownSpeed, VIEW_DEF.plotUpSpeed, VIEW_DEF.plotLiftSeconds]).toEqual([120, 250, 0.3])
+  it('leaves the plotter out of the plate: its speeds belong to the plotter profile', () => {
+    expect([VIEW_DEF.plotDownSpeed, VIEW_DEF.plotUpSpeed, VIEW_DEF.plotLiftSeconds]).toEqual([undefined, undefined, undefined])
   })
 })
 
@@ -228,9 +228,17 @@ describe('AS_DRAWN', () => {
 describe('recommendPlot', () => {
   it('scales the clean-up with the pen tip', () => {
     expect(recommendPlot({ penMm: 0.3 })).toEqual({
-      plotPenOrder: true, plotSimplifyMm: 0.05, plotJoinGapMm: 0.15, plotMinLengthMm: 0.3, plotDedupeMm: 0.15, plotHatchPitch: 0.3,
+      plotPenOrder: true, plotSimplifyMm: 0.05, plotJoinGapMm: 0.3, plotMinLengthMm: 0.3, plotDedupeMm: 0.15, plotHatchPitch: 0.3,
     })
-    expect(recommendPlot({ penMm: 0.8 }).plotJoinGapMm).toBe(0.4)
+    // Two round pen ends one line width apart already touch: the join gap is the width.
+    expect(recommendPlot({ penMm: 0.8 }).plotJoinGapMm).toBe(0.8)
+  })
+
+  it('fits each pen on its own, and decides strays from the layer\'s own strokes', () => {
+    expect(cleanupFor(0.3)).toMatchObject({ simplifyMm: 0.05, joinGapMm: 0.3, dedupeMm: 0.15, minLengthMm: 0.3 })
+    expect(cleanupFor(0.6)).toMatchObject({ simplifyMm: 0.1, joinGapMm: 0.6, dedupeMm: 0.3, minLengthMm: 0.6 })
+    const ticks = Array.from({ length: 100 }, (_, i) => (i < 90 ? 0.2 : 1))
+    expect(cleanupFor(0.3, ticks).minLengthMm).toBe(0)
   })
 
   it('keeps short strokes when they are the drawing', () => {
@@ -286,5 +294,28 @@ describe('multipassRuns', () => {
     const [run] = multipassRuns([{ stroke: '#000', pts: [0, 0, 10, 0] }], 3)
     expect(run.pts).toEqual([0, 0, 10, 0, 0, 0, 10, 0])
     expect(multipassRuns([{ pts: [0, 0, 1, 1] }], 1)[0].pts).toEqual([0, 0, 1, 1])
+  })
+})
+
+describe('one route per pen', () => {
+  const stroke = (x, y) => ({ pts: [x, y, x + 10, y] })
+
+  it('starts where the pen stopped, not at the corner', () => {
+    const runs = [stroke(0, 0), stroke(100, 0), stroke(200, 0)]
+    // From the far end, the far stroke comes first, drawn backwards.
+    const out = orderRuns(runs, { x: 220, y: 0 })
+    expect(out[0].pts).toEqual([210, 0, 200, 0])
+    // A single stroke is turned to start at the nearer end.
+    expect(orderRuns([stroke(0, 0)], { x: 20, y: 0 })[0].pts).toEqual([10, 0, 0, 0])
+  })
+
+  it('drops a line that an earlier layer of the same pen drew', () => {
+    const grid = new Map()
+    const first = dedupeRuns([{ pts: [0, 0, 100, 0] }], 1, 1, grid)
+    expect(first.removed).toBe(0)
+    const second = dedupeRuns([{ pts: [0, 0.2, 100, 0.2] }], 1, 1, grid)
+    expect(second.runs).toHaveLength(0)
+    // Without the shared grid the second layer keeps its line.
+    expect(dedupeRuns([{ pts: [0, 0.2, 100, 0.2] }], 1, 1).runs).toHaveLength(1)
   })
 })

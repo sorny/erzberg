@@ -75,12 +75,17 @@ function reversed(pts) {
  * Starts at the top-left of the drawing's own bounds, which is where a plotter
  * homes, so the first pen-up is short as well as every one after it.
  *
+ * A `start` continues from where the pen already is: the end of the last
+ * layer the same pen drew, so a pen's layers chain into one route rather than
+ * each going back to its own corner.
+ *
  * @param {{pts: number[]}[]} runs
+ * @param {{x: number, y: number}|null} start
  * @returns {{pts: number[]}[]} the same strokes, re-ordered and some reversed
  */
-export function orderRuns(runs) {
+export function orderRuns(runs, start = null) {
   const n = runs?.length ?? 0
-  if (n < 3) return runs
+  if (n === 0 || (n < 3 && !start)) return runs
 
   // Endpoint table: run r has head at 4r and tail at 4r+2.
   const ends = new Float64Array(4 * n)
@@ -125,8 +130,9 @@ export function orderRuns(runs) {
 
   const used = new Uint8Array(n)
   const out = new Array(n)
-  // Home position: the corner of the drawing, where the carriage starts.
-  let px = minX, py = minY
+  // Home position: where the pen is, else the corner of the drawing, where the
+  // carriage starts.
+  let px = start ? start.x : minX, py = start ? start.y : minY
   const maxRing = Math.max(cols, rows)
 
   for (let k = 0; k < n; k++) {
@@ -178,7 +184,7 @@ export function orderRuns(runs) {
 // no ink changes. Units are export pixels, like everything in this file.
 
 /** Length of one stroke. */
-function runLength(pts) {
+export function runLength(pts) {
   let len = 0
   for (let i = 2; i < pts.length; i += 2) len += Math.hypot(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1])
   return len
@@ -258,9 +264,9 @@ export function bridgeRuns(runs, gap) {
  * pen leaves it from the same point. The ink is the same loop. A stroke is
  * closed when its ends lie within `eps`. Run before `bridgeRuns`.
  */
-export function reloopRuns(runs, eps) {
+export function reloopRuns(runs, eps, start = null) {
   if (!runs?.length) return runs
-  let px = null, py = null
+  let px = start ? start.x : null, py = start ? start.y : null
   return runs.map((run) => {
     let pts = run.pts
     const n = pts.length >> 1
@@ -304,12 +310,14 @@ export function reloopRuns(runs, eps) {
  * one at either end always goes. Pieces left shorter than `tol` are dropped.
  * Returns { runs, removed }, the ink removed.
  */
-export function dedupeRuns(runs, tol, minCut = tol) {
+export function dedupeRuns(runs, tol, minCut = tol, shared = null) {
   if (!(tol > 0) || !runs?.length) return { runs, removed: 0 }
   const spacing = tol / 2, t2 = tol * tol
   const PARALLEL = 0.9
-  // Kept samples as x, y and a unit direction, in cells of `tol`.
-  const grid = new Map()
+  // Kept samples as x, y and a unit direction, in cells of `tol`. A `shared`
+  // grid carries the samples of the layers drawn before with the same pen and
+  // the same `tol`, so a line two layers both draw is drawn once.
+  const grid = shared ?? new Map()
   const cellKey = (cx, cy) => cx * 73856093 ^ cy * 19349663
   const covered = (x, y, ux, uy) => {
     const cx = Math.floor(x / tol), cy = Math.floor(y / tol)
@@ -410,7 +418,44 @@ export function multipassRuns(runs, passes) {
 }
 
 /** The share of the ink above which short strokes are the drawing, not strays. */
-const SHORT_INK = 0.02
+export const SHORT_INK = 0.02
+
+/**
+ * The share of a layer's ink in strokes shorter than `minMm`: above SHORT_INK,
+ * short strokes are the drawing (hachures, ticks, stipple), not strays.
+ */
+export function shortShare(lengthsMm, minMm) {
+  let ink = 0, short = 0
+  for (const l of lengthsMm) { ink += l; if (l < minMm) short += l }
+  return ink > 0 ? short / ink : 0
+}
+
+/**
+ * The clean-up that fits one pen, in millimetres: what the pen cannot show is
+ * removed, and nothing it can show is changed.
+ *
+ * - Simplify, a sixth of the line width: a point that close to the chord is
+ *   inside the line the pen draws either way.
+ * - Join gap, the line width: two round pen ends that close already touch, so
+ *   the pen stays down across the gap instead of lifting for it.
+ * - Dedupe, half the line width: two strokes that close draw as one line.
+ * - Min length, the line width, where short strokes are strays: a stroke
+ *   shorter than the nib plots as a blot. Where they carry more than
+ *   SHORT_INK of the ink they are the drawing, and min length stays off.
+ * - Hatch link: hatch lines of one area are joined along its edge when the
+ *   step is at most three pitches, so an area is one meander, not a lift per
+ *   line. The edge is drawn there anyway, as the outline.
+ */
+export function cleanupFor(penMm, lengthsMm = []) {
+  const w = Math.min(3, Math.max(0.05, penMm))
+  return {
+    simplifyMm: step(w / 6, 0.01, 0.01, 0.5),
+    joinGapMm: step(w, 0.05, 0.05, 2),
+    dedupeMm: step(w / 2, 0.05, 0.05, 1),
+    minLengthMm: shortShare(lengthsMm, w) > SHORT_INK ? 0 : step(w, 0.05, 0.05, 5),
+    hatchLinkPitches: 3,
+  }
+}
 
 const step = (v, s, lo, hi) => Math.min(hi, Math.max(lo, Number((Math.round(v / s) * s).toFixed(2))))
 
@@ -430,14 +475,13 @@ const step = (v, s, lo, hi) => Math.min(hi, Math.max(lo, Number((Math.round(v / 
  */
 export function recommendPlot({ penMm = 0.3, lengthsMm = [] } = {}) {
   const pen = Math.min(3, Math.max(0.05, penMm))
-  const ink = lengthsMm.reduce((a, l) => a + l, 0)
-  const short = ink > 0 ? lengthsMm.reduce((a, l) => a + (l < pen ? l : 0), 0) / ink : 0
+  const c = cleanupFor(pen, lengthsMm)
   return {
     plotPenOrder: true,
-    plotSimplifyMm: step(pen / 6, 0.01, 0.01, 0.5),
-    plotJoinGapMm: step(pen / 2, 0.05, 0.05, 2),
-    plotMinLengthMm: short > SHORT_INK ? 0 : step(pen, 0.05, 0.05, 5),
-    plotDedupeMm: step(pen / 2, 0.05, 0.05, 1),
+    plotSimplifyMm: c.simplifyMm,
+    plotJoinGapMm: c.joinGapMm,
+    plotMinLengthMm: c.minLengthMm,
+    plotDedupeMm: c.dedupeMm,
     plotHatchPitch: step(pen, 0.05, 0.2, 5),
   }
 }
