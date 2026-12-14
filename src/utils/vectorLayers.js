@@ -48,6 +48,24 @@
  * rather than the feature itself, which is a different thing from what the draw
  * modes mean by it and not what anyone wanted a road coloured by.
  */
+/** The layer keys that are lengths in plate pixels. */
+const PLATE_LENGTHS = ['iconSize', 'iconLift', 'labelSize', 'labelDx', 'labelDy']
+
+/**
+ * The layers with their icon and label lengths in world units, which are
+ * raster pixels. A plate pixel is `scale` raster pixels (the automatic grid
+ * stride, 1 up to 1024 px), so an icon or a name keeps its size against the
+ * plate on any raster. The same array comes back when nothing changes.
+ */
+export function inPlatePixels(layers, scale) {
+  if (!Array.isArray(layers) || !(scale > 0) || scale === 1) return layers
+  return layers.map((l) => {
+    const out = { ...l }
+    for (const k of PLATE_LENGTHS) out[k] = (l[k] ?? VECTOR_LAYER_DEF[k]) * scale
+    return out
+  })
+}
+
 export const VECTOR_LAYER_DEF = {
   visible: true,
   // Feature indices hidden inside this layer, sorted. Empty in the
@@ -61,8 +79,8 @@ export const VECTOR_LAYER_DEF = {
   // render-side — the worker never sees an icon — so none of them belong in
   // `layerBuildKey` and changing one is a frame rather than a rebuild.
   icon: null,             // manifest id, 'custom', or null for a plain dot
-  iconSize: 18,           // world units, longest side
-  iconLift: 0,            // world units above the point; > 0 draws a leader line
+  iconSize: 18,           // plate pixels, longest side (see `inPlatePixels`)
+  iconLift: 0,            // plate pixels above the point; > 0 draws a leader line
   iconFaceCamera: true,
   iconTilt: 50, iconSpin: 0,
   // Fills the closed shapes of a glyph, holes cut out. On by default, because
@@ -97,8 +115,8 @@ export const VECTOR_LAYER_DEF = {
   // what the plot is for. `labelHeight` draws the feature's note, which for a
   // point is what its `ele` tag said.
   labelName: false, labelHeight: false,
-  labelSize: 9,           // world units per em — roughly the cap height
-  labelDx: 0,             // world units across the label's plane, from the point
+  labelSize: 9,           // plate pixels per em — roughly the cap height
+  labelDx: 0,             // plate pixels across the label's plane, from the point
   labelDy: 22,            // …and up it, which is what clears an icon
   labelAlign: 'center',   // 'left' | 'center' | 'right', about the point
   labelFill: true,        // solid, like the icons; off leaves the outline

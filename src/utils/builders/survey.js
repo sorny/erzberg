@@ -120,7 +120,7 @@ export function slopeDegrees(terrain, ground) {
  * The share of the ground in each band rides back to the panel as `note`.
  */
 export function buildSlopeClass(terrain, p, o) {
-  const { gridMask, rows, cols, scl } = terrain
+  const { gridMask, rows, cols, scl, unit = scl } = terrain
   const n = rows * cols
   const deg = slopeDegrees(terrain, groundMetres(terrain, p, o.cellMetres, o.relief).ground())
   const field = smoothField(deg, cols, rows, o.radius ?? 1, gridMask)
@@ -135,7 +135,7 @@ export function buildSlopeClass(terrain, p, o) {
   }
   const note = ground ? { low: inA / ground, mid: inB / ground, high: inC / ground } : null
 
-  const pitch = Math.max(0.5, (o.spacing ?? 4) / scl)
+  const pitch = Math.max(0.5, (o.spacing ?? 4) / unit)
   const angle = o.angle ?? 45
   const out = {
     'SlopeClass-Low':  { ...hatchWhere(terrain, p, (i) => field[i] >= a && field[i] < b, [angle], pitch * 2), note },
@@ -174,7 +174,7 @@ export function buildSlopeClass(terrain, p, o) {
  * hatched. The number of paths and the longest run ride back as `note`.
  */
 export function buildRunout(terrain, p, o) {
-  const { gridMask, rows, cols, scl } = terrain
+  const { gridMask, rows, cols, scl, unit = scl } = terrain
   const n = rows * cols
   const sMask = terrain.hasNoData ? gridMask : null
   const ground = groundMetres(terrain, p, o.cellMetres, o.relief).ground()
@@ -188,7 +188,7 @@ export function buildRunout(terrain, p, o) {
   const hs = radius > 0 ? boxBlur(ground.heights, cols, rows, radius, sMask) : ground.heights
   const at = (fr, fc) => sampleBilinear(hs, sMask, rows, cols, fr, fc)
 
-  const pitch = Math.max(1, (o.spacing ?? 6) / scl)
+  const pitch = Math.max(1, (o.spacing ?? 6) / unit)
   const seeds = []
   for (let rf = 0.5, row = 0; rf < rows - 1; rf += pitch, row++) {
     for (let cf = 0.5 + (row % 2) * pitch / 2; cf < cols - 1; cf += pitch) {
@@ -277,7 +277,7 @@ export function buildRunout(terrain, p, o) {
  * the panel as `note`.
  */
 export function buildGlacier(terrain, p, o) {
-  const { gridMask, rows, cols, scl } = terrain
+  const { gridMask, rows, cols, scl, unit = scl } = terrain
   const n = rows * cols
   const sMask = terrain.hasNoData ? gridMask : null
   const ground = groundMetres(terrain, p, o.cellMetres, o.relief).ground()
@@ -311,7 +311,7 @@ export function buildGlacier(terrain, p, o) {
 
   // Crevasses: arcs across the fall line of the ice.
   const hs = (r, c) => sampleBilinear(heights, sMask, rows, cols, r, c)
-  const P = Math.max(1, (o.spacing ?? 6) / scl)
+  const P = Math.max(1, (o.spacing ?? 6) / unit)
   const cracks = { positions: new F32List(), colors: new F32List() }
   for (let rf = P / 2, row = 0; rf < rows - 1; rf += P, row++) {
     for (let cf = P / 2 + (row % 2) * P / 2; cf < cols - 1; cf += P) {
@@ -639,13 +639,13 @@ export function summitEnvelope(grid, gridMask, rows, cols, a) {
 const MIN_RUN = 4
 
 export function buildEnvelope(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev } = terrain
   const { elevScale } = p
   const sMask = terrain.hasNoData ? gridMask : null
   let lo = Infinity, hi = -Infinity
   for (let i = 0; i < grid.length; i++) if (gridMask[i]) { if (grid[i] < lo) lo = grid[i]; if (grid[i] > hi) hi = grid[i] }
   if (!(hi > lo)) return null
-  const half = Math.max(1, (o.span ?? 200) / scl / 2)
+  const half = Math.max(1, (o.span ?? 200) / unit / 2)
   const env = summitEnvelope(grid, gridMask, rows, cols, 0.25 * (hi - lo) / (half * half))
   const tol = Math.max(0, o.clearance ?? 0.03) * (hi - lo)
   const whole = !!o.whole

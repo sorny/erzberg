@@ -53,11 +53,11 @@ import { F32List, U32List, inElevCut, normElev } from './shared.js'
  * `pillarAboveInk`; `migratePillarInk` in presetFile.js reads them.
  */
 export function buildPillars(terrain, p, spacing) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes,
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes,
           gridClass, gridPlate } = terrain
   const { elevScale, elevMinCut, elevMaxCut, jitterAmt, pillarGap, pillarDepth } = p
 
-  const step     = Math.max(1, Math.round((spacing ?? 8) / scl))
+  const step     = Math.max(1, Math.round((spacing ?? 8) / unit))
   const gap      = pillarGap ?? 0
   const depth    = pillarDepth ?? 0
   const style    = p.pillarStyle ?? 'line'

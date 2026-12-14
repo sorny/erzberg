@@ -58,6 +58,40 @@ describe('orderRuns', () => {
     expect(routeStats(out).ink).toBeCloseTo(routeStats(runs).ink, 6)
   })
 
+  it('takes the same route as a plain nearest-end search, ties and grid rebuilds included', () => {
+    // Strokes on a coarse lattice, so many ends sit at exactly the same
+    // distance, plus a dense cluster, so the grid is rebuilt several times.
+    const runs = []
+    for (let i = 0; i < 300; i++) {
+      const x = (i % 20) * 5, y = Math.floor(i / 20) * 5
+      runs.push({ pts: i % 3 ? [x, y, x + 5, y] : [x + 5, y + 5, x, y + 5] })
+    }
+    for (let i = 0; i < 200; i++) runs.push({ pts: [200 + (i % 10), 200 + (i % 7), 201 + (i % 10), 200 + (i % 7)] })
+    const brute = (rs) => {
+      const used = new Array(rs.length).fill(false), out = []
+      let px = Infinity, py = Infinity
+      for (const { pts } of rs) {
+        px = Math.min(px, pts[0], pts[pts.length - 2]); py = Math.min(py, pts[1], pts[pts.length - 1])
+      }
+      for (let k = 0; k < rs.length; k++) {
+        let best = -1, bestD = Infinity
+        for (let id = 0; id < 2 * rs.length; id++) {
+          if (used[id >> 1]) continue
+          const pts = rs[id >> 1].pts, o = id & 1 ? pts.length - 2 : 0
+          const d = Math.hypot(pts[o] - px, pts[o + 1] - py)
+          if (d < bestD) { bestD = d; best = id }
+        }
+        used[best >> 1] = true
+        const pts = rs[best >> 1].pts
+        const drawn = best & 1 ? [pts[2], pts[3], pts[0], pts[1]] : pts
+        out.push(drawn)
+        px = drawn[2]; py = drawn[3]
+      }
+      return out
+    }
+    expect(orderRuns(runs).map((r) => r.pts)).toEqual(brute(runs))
+  })
+
   it('cuts the travel it exists to cut', () => {
     const runs = scatter(400)
     const before = routeStats(runs).travel

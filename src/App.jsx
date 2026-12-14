@@ -10,6 +10,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { ElevationProfile } from './components/ElevationProfile'
 import { Scene } from './components/Scene'
 import { Sidebar } from './components/Sidebar'
+import { autoResolution, presetTerrain } from './utils/gridStride'
 import { reachError } from './utils/netError'
 import { ACCENT_TEXT, BG, BORDER, DANGER, DANGER_BORDER, DANGER_TEXT, DIM, FONT, GLASS, GLASS_BG, GLASS_BORDER, GLASS_TEXT, MUTED, SCRIM, STRONG, SURF, TEXT, VEIL, W as PANEL_W } from './components/panel/ui'
 import { useHeightmap } from './hooks/useHeightmap'
@@ -47,7 +48,7 @@ import { needsSurfaceShading } from './utils/geometryBuilders'
 import { gpxToSource } from './utils/gpxParser'
 import { parseGeoJson } from './utils/geoJsonParser'
 import { vectorImporterFor } from './utils/vectorImport'
-import { layersFromSource, moveLayer, sourceRings } from './utils/vectorLayers'
+import { inPlatePixels, layersFromSource, moveLayer, sourceRings } from './utils/vectorLayers'
 import { GRADIENT_PRESETS } from './utils/gradientPresets'
 import { describeEdit, effectiveBounds } from './utils/heightmapEdit'
 import { exportGeoTiff, exportHeightmap } from './utils/heightmapExport'
@@ -217,14 +218,6 @@ function exportFailure(name, err) {
     ? 'Try again, or reload the page if the view went blank.'
     : 'Lower Resolution or switch off a dense mark, then try again.'
   return `${name} export failed: ${reason}. ${next}`
-}
-
-// ── Auto-resolution: keep the geometry grid within 1024×1024 ─────────────────
-// A pure function of its arguments, so it lives out here rather than in a
-// useCallback — as a hook it had to be declared before its callers could list it
-// as a dependency, which is a layout constraint with nothing behind it.
-function autoResolution(width, height) {
-  return Math.min(20, Math.max(1, Math.ceil(Math.max(width, height) / 1024)))
 }
 
 // ── Floating chrome ───────────────────────────────────────────────────────────
@@ -1903,12 +1896,19 @@ export default function App() {
    * two ways in, one set of writes, and no chance of the drop growing its own
    * slightly different idea of what a preset restores.
    */
-  const applyPreset = useCallback((d, name) => {
+  const applyPreset = useCallback((d, name, { keepResolution = false } = {}) => {
     // The one thing a diff cannot recover. Forty parameters across nine
     // sections is `9 sections` to `describeChange`, and `Preset · Blueprint` to
     // anybody reading the list back.
     tagHistory(name ? `Preset · ${name}` : 'Preset')
-    if (d.terrain)         setTerrain(prev => ({ ...prev, ...d.terrain }))
+    // Never finer than the raster's automatic grid: see presetTerrain. A
+    // preset that brings its own raster was made for it, and a project's look
+    // was saved on its own raster, so both keep their value.
+    if (d.terrain) {
+      const { heightmapWidth: w, heightmapHeight: h } = useStore.getState()
+      const t = d.heightmapDataURL || keepResolution ? d.terrain : presetTerrain(d.terrain, w, h)
+      setTerrain(prev => ({ ...prev, ...t }))
+    }
     // Over the defaults, not the live look — see `presetStyle`.
     if (d.style)           setStyle(prev   => presetStyle(prev, d.style))
     if (d.points)          setPoints(prev  => ({ ...prev, ...d.points }))
@@ -2034,7 +2034,7 @@ export default function App() {
     setBaseZoom(t.baseZoom ?? 1)
     // Through the preset reader, so a project from an older format is migrated.
     const look = parsePreset(JSON.stringify(d.preset ?? {}))
-    if (look) applyPreset(look, null)
+    if (look) applyPreset(look, null, { keepResolution: true })
     setVectorLayers(d.vectorLayers ?? [])
     setTextLayers(adoptTextLayers(d.textLayers ?? []))
     notify(`Opened ${file.name}`)
@@ -2095,6 +2095,8 @@ export default function App() {
   // Undo inside Edit Mode, over the draft alone. Every change to the draft goes
   // through `editHistory.change`, so each is a step.
   const editHistory = useDraftHistory(editDraft, setEditDraft)
+  // Stable, unlike the object around it, so openEditor stays one function.
+  const clearEditHistory = editHistory.clear
   // The outline the Features tool would clip to, drawn before it is applied.
   const [editPreview, setEditPreview] = useState(null)
   // What Edit Mode and the Mask Studio are drawn over. One choice for both, so
@@ -2124,9 +2126,9 @@ export default function App() {
     // A streamed soundscape would redraw the picture under the cursor 30×/s.
     soundscape.pause()
     setEditDraft(edit ?? { rect: { x: 0, y: 0, w: srcWidth, h: srcHeight }, shape: null, feather: 0 })
-    editHistory.clear()
+    clearEditHistory()
     setEditMode(true)
-  }, [srcPixels, srcWidth, srcHeight, edit, soundscape, editHistory])
+  }, [srcPixels, srcWidth, srcHeight, edit, soundscape, clearEditHistory])
 
   const applyEditDraft = useCallback(() => {
     const b = effectiveBounds(editDraft, srcWidth, srcHeight)
@@ -2494,12 +2496,12 @@ export default function App() {
   // elevScale: intrinsic GeoTIFF scale + user offset. view.zoom is the raw effective zoom.
   //
   // A fresh object every render, deliberately: it is the app's param bus, and
-  // every consumer reads fields off it rather than holding it. The cost is that
-  // useCallbacks listing `p` (handleStl below) cannot actually memoize — they
-  // degrade to plain functions, which for an export handler is harmless. Wrapping
-  // this in useMemo would mean memoizing the whole state merge to stabilise an
-  // identity nothing compares, so the lint rule is answered rather than obeyed.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // every consumer reads fields off it rather than holding it. A useCallback
+  // that lists `p` therefore makes a new function on every render. The export
+  // handlers that go to the Sidebar read `pRef.current` instead, because the
+  // Sidebar is memoized and a new handler would render it again at every
+  // progress step of an export. Wrapping this in useMemo would mean memoizing
+  // the whole state merge, so no hook lists `p` as a dependency.
   const p = { ...terrain, ...style, ...points, ...view, gradientStops,
     elevScale: baseElevScale + terrain.elevScale,
     /*
@@ -2535,6 +2537,8 @@ export default function App() {
     cover: coverView, coverGrid,
     imagery,
   }
+  const pRef = useRef(p)
+  pRef.current = p
 
   // Surface normals and UVs exist only for the terrain shader. STL export
   // computes its own facet normals and SVG only needs positions/indices, so
@@ -2565,21 +2569,24 @@ export default function App() {
   // Downstream of the worker on purpose: flattening an SVG needs the DOM, and
   // building it on this side is what makes size, lift and orientation a frame
   // rather than a rebuild — and what lets the icons follow the camera at all.
+  // Their sizes and offsets are plate pixels, as the marks' are (see inPlatePixels).
+  const plateScale = style.rasterPixelUnits ? 1 : autoResolution(heightmapWidth || 1, heightmapHeight || 1)
+  const plateVectorLayers = useMemo(() => inPlatePixels(vectorLayers, plateScale), [vectorLayers, plateScale])
   const { lineGeo: iconGeo, overflowed: iconOverflow } =
-    useVectorIcons(workerGeo, vectorLayers, view.tilt, view.rotation)
+    useVectorIcons(workerGeo, plateVectorLayers, view.tilt, view.rotation)
 
   // …and their names and heights go on top of that. Appended rather than
   // substituted, and anchored on the worker's own dots rather than on whatever
   // the icon pass left behind, which is the only place one segment per feature
   // still exists.
   const { lineGeo: vectorLabelled, overflowed: labelOverflow, dropped: labelDropped } =
-    useVectorLabels(iconGeo, workerGeo, vectorLayers, vectorSources, view.tilt, view.rotation, terrainData)
+    useVectorLabels(iconGeo, workerGeo, plateVectorLayers, vectorSources, view.tilt, view.rotation, terrainData)
 
   // Contour labels are lettered here for the same reason the vector ones are:
   // the worker reserved the gaps and knows where the numbers go, but it has no
   // fonts and no idea what the raster's brightness means in metres.
   const contourLabelled = useContourLabels(vectorLabelled, style, geoTiffElevMin, geoTiffElevMax,
-                                           terrain.blackPoint, terrain.whitePoint)
+                                           terrain.blackPoint, terrain.whitePoint, plateScale)
 
   // Free text goes on last, which is what puts it in front of the drawing it
   // annotates. Nothing derives it, so unlike every other label it needs no
@@ -2738,7 +2745,7 @@ export default function App() {
         // On demand, for the same reason as the SVG exporter above it.
         const { exportSTL } = await import('./utils/stlExport')
         status = await exportSTL({
-          surfaceGeo, terrain: terrainData, vectorSources, geoTiffBbox, geoTiffCRS, p,
+          surfaceGeo, terrain: terrainData, vectorSources, geoTiffBbox, geoTiffCRS, p: pRef.current,
           baseName: exportBaseName,
           onProgress: handleExportProgress,
           shouldCancel: exportCancelRef.current,
@@ -2753,7 +2760,7 @@ export default function App() {
         finishExport(status, failure)
       }
     }, 0)
-  }, [surfaceGeo, terrainData, vectorSources, geoTiffBbox, geoTiffCRS, p, exportBaseName,
+  }, [surfaceGeo, terrainData, vectorSources, geoTiffBbox, geoTiffCRS, exportBaseName,
       beginExport, finishExport, handleExportProgress])
 
 
@@ -2886,7 +2893,7 @@ export default function App() {
       halfW: terrainData.halfW, halfH: terrainData.halfH,
       peakOff: Math.floor(terrain.gridOffsetX ?? 0), lineOff: Math.floor(terrain.gridOffsetY ?? 0),
       width: w, height: h, bbox: st.geoTiffBbox, crs: st.geoTiffCRS,
-      metresAt, nameOf: (id) => layerStyle(id, p).name,
+      metresAt, nameOf: (id) => layerStyle(id, pRef.current).name,
     })
     if (!lines) { notify('Nothing to write: charts, pillars and the panorama have no place on the ground.'); return 'empty' }
     const url = URL.createObjectURL(new Blob([JSON.stringify(geojson)], { type: 'application/geo+json' }))
@@ -2897,7 +2904,7 @@ export default function App() {
     URL.revokeObjectURL(url)
     notify(`Wrote ${plateBaseName}.geojson: ${lines.toLocaleString()} lines in ${layers} layer${layers === 1 ? '' : 's'}`)
     return 'done'
-  }, [terrainData, lineGeo, terrain.gridOffsetX, terrain.gridOffsetY, p, plateBaseName, notify])
+  }, [terrainData, lineGeo, terrain.gridOffsetX, terrain.gridOffsetY, plateBaseName, notify])
 
   // The page as a script drives it. Installed only under `?automation`; see
   // src/automation.js. Below every callback it hands on, so none is undefined.
@@ -3055,6 +3062,18 @@ export default function App() {
 
   // Picking a section is a click, not a drag, and it wants the cursor that says so.
   const canvasCursor = profileMode || pick ? 'crosshair' : (dragging ? 'grabbing' : 'grab')
+
+  // Stable handlers for the Sidebar. It is memoized, so an inline arrow here
+  // would render all of it again on every App render, for example at every
+  // progress step of an export.
+  const clearCover = useCallback(() => setCover(null), [setCover])
+  const clearImagery = useCallback(() => setImagery(null), [setImagery])
+  const exportPng = useCallback(() => beginPngExport(false), [beginPngExport])
+  const exportPngAlpha = useCallback(() => beginPngExport(true), [beginPngExport])
+  const openPlot = useCallback(() => setPlotOpen(true), [])
+  const chooseProfileMode = useCallback((v) => { setProfileMode(v); setProfileClicks([]); setPick(null) }, [])
+  const choosePick = useCallback((v) => { setPick(v); setProfileMode(false); setProfileClicks([]) }, [])
+  const editSummary = describeEdit(edit, srcWidth, srcHeight)
 
   return (
     <div className="w-full h-full" style={{ background: bgCss, position: 'relative' }}>
@@ -3245,12 +3264,12 @@ export default function App() {
         onRemoveVectorSource={dropVectorSource}
         onAdoptVectorSource={adoptVectorSource}
         cover={coverView} coverError={coverError} onLoadCover={loadCoverFromPicker}
-        onClearCover={() => setCover(null)} onInkByClass={inkByClass}
+        onClearCover={clearCover} onInkByClass={inkByClass}
         masks={srcMasks} onAddMask={addMask} onPatchMask={patchMask} onCopyMask={copyMask}
         onRemoveMask={removeMask} onImportMask={importMask}
-        onEditMask={(id) => setStudioMaskId(id)}
+        onEditMask={setStudioMaskId}
         imagery={imagery} imageryBusy={imageryBusy} onCancelImagery={cancelImagery}
-        onFetchImagery={fetchSatellite} onClearImagery={() => setImagery(null)}
+        onFetchImagery={fetchSatellite} onClearImagery={clearImagery}
         onFetchTiles={fetchTileDrape} onLoadWorldImage={loadWorldImage}
         onVectorError={setVectorError}
         vectorIdentify={vectorIdentify}
@@ -3261,8 +3280,8 @@ export default function App() {
         labelDropped={labelDropped}
         onCameraPreset={handleCameraPreset}
         onSvg={beginSvgExport}
-        onPng={() => beginPngExport(false)}
-        onPngAlpha={() => beginPngExport(true)}
+        onPng={exportPng}
+        onPngAlpha={exportPngAlpha}
         onStl={handleStl}
         onHeightmap={handleHeightmapExport}
         onGeoTiff={handleGeoTiffExport}
@@ -3275,7 +3294,7 @@ export default function App() {
         onWebmToggle={handleWebmToggle}
         webmActive={webmActive}
         webmDuration={webmDuration}  setWebmDuration={setWebmDuration}
-        onOpenPlot={() => setPlotOpen(true)}
+        onOpenPlot={openPlot}
         penLibrary={penLibrary}
         covered={plotOpen && !editMode && !studioMask}
         plotStats={plotStats}
@@ -3298,12 +3317,12 @@ export default function App() {
         isComputing={isComputing}
         profileMode={profileMode}
         profileClicks={profileClicks}
-        onProfileMode={(v) => { setProfileMode(v); setProfileClicks([]); setPick(null) }}
+        onProfileMode={chooseProfileMode}
         pick={pick}
-        onPick={(v) => { setPick(v); setProfileMode(false); setProfileClicks([]) }}
+        onPick={choosePick}
         onGuide={setGuide}
         onEditHeightmap={openEditor}
-        editSummary={describeEdit(edit, srcWidth, srcHeight)}
+        editSummary={editSummary}
         onClearEdit={clearEdit}
       />
       </div>

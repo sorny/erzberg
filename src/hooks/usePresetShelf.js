@@ -5,7 +5,7 @@
  * storage is full), the shelf on screen keeps the change and the user is told,
  * so nothing vanishes without a word.
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { presetToText } from '../utils/presetFile'
 import {
   addToShelf, freeName, mergeShelf, readShelf, removeFromShelf, renameOnShelf, shelfFromText,
@@ -81,5 +81,6 @@ export function usePresetShelf({ exportPreset, paper, canvasRef, applyPreset, no
     input.click()
   }, [shelf, commit, notify])
 
-  return { shelf, active, keep, apply, rename, remove, saveFile, openFile }
+  return useMemo(() => ({ shelf, active, keep, apply, rename, remove, saveFile, openFile }),
+    [shelf, active, keep, apply, rename, remove, saveFile, openFile])
 }

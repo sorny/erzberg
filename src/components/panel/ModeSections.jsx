@@ -37,7 +37,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
             {(
               <>
                 <Sub>
-                  <InlineSl label="Spacing" help="The gap between lines, in raster pixels." min={1} max={100} value={style.spacingLines} onChange={v => ss({ spacingLines: v })} />
+                  <InlineSl label="Spacing" help="The gap between lines, in plate pixels." min={1} max={100} value={style.spacingLines} onChange={v => ss({ spacingLines: v })} />
                   <InlineSl label="Shift" help="Slides the whole set of lines across their own direction. A shift of one spacing puts them back where they began." min={0} max={100} value={style.shiftLines} onChange={v => ss({ shiftLines: v })} />
                   <InlineSl label="Angle" help="Bearing of the parallel lines. 0° runs along the X axis, 90° along Y, anything between gives diagonal ridgelines." min={0} max={180} step={1} value={style.angleLines ?? 0} onChange={v => ss({ angleLines: v })} fmt={v => Math.round(v) + '°'} />
                   <Tog label="Shade fill" testId="lines-shade"
@@ -154,7 +154,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                         checked={!!style.auxContours} onChange={v => ss({ auxContours: v })} />
                       {style.auxContours && (
                         <>
-                          <InlineSl label="Gap" testId="contour-aux-gap" help="How far apart two contours must lie, in raster pixels, before the auxiliary line between them is drawn." min={4} max={200} step={1} value={style.auxGapContours ?? 40} onChange={v => ss({ auxGapContours: Math.round(v) })} />
+                          <InlineSl label="Gap" testId="contour-aux-gap" help="How far apart two contours must lie, in plate pixels, before the auxiliary line between them is drawn." min={4} max={200} step={1} value={style.auxGapContours ?? 40} onChange={v => ss({ auxGapContours: Math.round(v) })} />
                           <SegGroup label="Auxiliary dash" capitalize options={[['solid', 'solid'], ['dashed', 'dashed'], ['short', 'dotted'], ['long', 'long-dash']]}
                             value={style.auxDashContours ?? 'dashed'} onChange={(d) => ss({ auxDashContours: d })} style={{ marginBottom: 6 }} />
                         </>
@@ -163,15 +163,15 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                         help="Leaves out a minor contour where it runs closer than Min gap to the next one, as maps do on cliffs, so the pen does not lay down a black band. Major contours stay."
                         checked={!!style.crowdContours} onChange={v => ss({ crowdContours: v })} />
                       {style.crowdContours && (
-                        <InlineSl label="Min gap" testId="contour-crowd-gap" help="The closest two contours may run, in raster pixels. Set it a little above the pen width at the size you plot." min={0.5} max={20} step={0.5} value={style.crowdGapContours ?? 3} onChange={v => ss({ crowdGapContours: v })} fmt={v => v.toFixed(1)} />
+                        <InlineSl label="Min gap" testId="contour-crowd-gap" help="The closest two contours may run, in plate pixels. Set it a little above the pen width at the size you plot." min={0.5} max={20} step={0.5} value={style.crowdGapContours ?? 3} onChange={v => ss({ crowdGapContours: v })} fmt={v => v.toFixed(1)} />
                       )}
                       <Tog label="Depression ticks" testId="contour-depression"
                         help="Short ticks on the inner side of each closed contour round a hollow, pointing down into it, so a pit does not read as a hill. They go in the pen layer of their contour."
                         checked={!!style.depressionContours} onChange={v => ss({ depressionContours: v })} />
                       {style.depressionContours && (
                         <>
-                          <InlineSl label="Tick length" testId="contour-tick-length" help="The length of each tick, in raster pixels." min={1} max={40} step={1} value={style.tickLengthContours ?? 8} onChange={v => ss({ tickLengthContours: Math.round(v) })} />
-                          <InlineSl label="Tick spacing" testId="contour-tick-spacing" help="The distance between ticks along the contour, in raster pixels." min={4} max={120} step={1} value={style.tickSpacingContours ?? 20} onChange={v => ss({ tickSpacingContours: Math.round(v) })} />
+                          <InlineSl label="Tick length" testId="contour-tick-length" help="The length of each tick, in plate pixels." min={1} max={40} step={1} value={style.tickLengthContours ?? 8} onChange={v => ss({ tickLengthContours: Math.round(v) })} />
+                          <InlineSl label="Tick spacing" testId="contour-tick-spacing" help="The distance between ticks along the contour, in plate pixels." min={4} max={120} step={1} value={style.tickSpacingContours ?? 20} onChange={v => ss({ tickSpacingContours: Math.round(v) })} />
                         </>
                       )}
                     </>
@@ -186,7 +186,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   <Tog label="Label heights" help="Prints each contour's elevation into the line itself — the contour stops, the number sits in the gap at the line's own angle, and the contour resumes. That is what makes a sheet of nested curves readable, and it is why a printed map does it this way rather than setting the number beside the line." checked={!!style.labelContours} onChange={v => ss({ labelContours: v })} />
                   {style.labelContours && (
                     <Sub>
-                      <InlineSl label="Size" help="World units per em — the same measure the vector labels use, so both read against the terrain rather than against the screen." min={2} max={40} step={0.5} value={style.labelSizeContours} onChange={v => ss({ labelSizeContours: v })} />
+                      <InlineSl label="Size" help="Plate pixels per em, the same measure the vector labels use, so both read against the terrain rather than against the screen." min={2} max={40} step={0.5} value={style.labelSizeContours} onChange={v => ss({ labelSizeContours: v })} />
                       <InlineSl label="Spacing" help="How far apart along a contour. A number every few hundred units reads as a map; one every few tens reads as a ticker tape." min={40} max={600} step={10} value={style.labelSpacingContours} onChange={v => ss({ labelSpacingContours: v })} />
                       <InlineSl label="Clearance" help="Blank space kept either side of the number, in the same world units as Size. Every contour at that level is erased inside the box, not just the one the label sits on — so a line that hairpins back, or a neighbouring ring on steep ground, is masked too. Raise it for a thick pen, drop it to 0 to let the line run right up to the digits." min={0} max={30} step={0.5} value={style.labelPadContours} onChange={v => ss({ labelPadContours: v })} fmt={v => v.toFixed(1)} />
                       <ColorRow label="Colour" testId="contour-label-color"
@@ -243,7 +243,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
             {(
               <>
                 <Sub>
-                  <InlineSl label="Spacing" help="The gap between the points where lines start, in raster pixels." min={0.5} max={30} step={0.5} value={style.spacingFlow} onChange={v => ss({ spacingFlow: v })} />
+                  <InlineSl label="Spacing" help="The gap between the points where lines start, in plate pixels." min={0.5} max={30} step={0.5} value={style.spacingFlow} onChange={v => ss({ spacingFlow: v })} />
                   <InlineSl label="Step" help="The length of one step, in cells. A short step draws a smoother curve with more segments." min={0.1} max={3} step={0.1} value={style.stepFlow} onChange={v => ss({ stepFlow: v })} />
                   <InlineSl label="Max length" help="Most steps per line. A line also ends where it meets another line or reaches flat ground, so high values often change little." min={1} max={250} value={style.maxLenFlow} onChange={v => ss({ maxLenFlow: v })} />
                   <InlineSl label="Min length" help="Fewest steps a line needs to be drawn. Raise it to drop the short stubs between longer lines. The lines that stay do not move." min={0} max={60} step={1} value={style.minLenFlow ?? 0} onChange={v => ss({ minLenFlow: Math.round(v) })} fmt={v => (v > 0 ? String(v) : 'off')} />
@@ -271,8 +271,8 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                     checked={!!style.banksDag} onChange={v => ss({ banksDag: v })} />
                   {style.banksDag && (
                     <>
-                      <InlineSl label="Width" testId="dag-bank-width" help="River width per square root of the area that drains through it, both in raster pixels. A river that drains four times the ground is twice as wide." min={0.01} max={0.4} step={0.01} value={style.bankWidthDag ?? 0.05} onChange={v => ss({ bankWidthDag: v })} fmt={v => v.toFixed(2)} />
-                      <InlineSl label="Banks from" help="The width, in raster pixels, from which a river is drawn as two banks. A narrower river stays one line." min={0.5} max={30} step={0.5} value={style.bankFromDag ?? 6} onChange={v => ss({ bankFromDag: v })} fmt={v => v.toFixed(1)} />
+                      <InlineSl label="Width" testId="dag-bank-width" help="River width per square root of the area that drains through it, both in plate pixels. A river that drains four times the ground is twice as wide." min={0.01} max={0.4} step={0.01} value={style.bankWidthDag ?? 0.05} onChange={v => ss({ bankWidthDag: v })} fmt={v => v.toFixed(2)} />
+                      <InlineSl label="Banks from" help="The width, in plate pixels, from which a river is drawn as two banks. A narrower river stays one line." min={0.5} max={30} step={0.5} value={style.bankFromDag ?? 6} onChange={v => ss({ bankFromDag: v })} fmt={v => v.toFixed(1)} />
                     </>
                   )}
                 </Sub>
@@ -285,7 +285,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
             {(
               <>
                 <Sub>
-                  <InlineSl label="Spacing" help="The gap between marks, in raster pixels." min={1} max={100} value={style.spacingPencil} onChange={v => ss({ spacingPencil: v })} />
+                  <InlineSl label="Spacing" help="The gap between marks, in plate pixels." min={1} max={100} value={style.spacingPencil} onChange={v => ss({ spacingPencil: v })} />
                   <InlineSl label="Threshold" help="How sharply the ground must bend outward to take a mark. Raise it to keep only the sharpest crests." min={0.1} max={5} step={0.1} value={style.thresholdPencil} onChange={v => ss({ thresholdPencil: v })} />
                   <InlineSl label="Angle" help="The bearing of the mark's first stroke. At 45° the mark is an upright X." min={0} max={180} step={1} value={style.anglePencil ?? 45} onChange={v => ss({ anglePencil: v })} fmt={v => `${v}°`} />
                   <Tog label="Single stroke" help="Draws one stroke of each mark, not two, so the marks read as a hatch." testId="pencil-single" checked={!!style.singlePencil} onChange={v => ss({ singlePencil: v })} />
@@ -299,7 +299,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
             {(
               <>
                 <Sub>
-                  <InlineSl label="Spacing" help="Tests one cell in this many, in raster pixels. Raise it to thin the lines." min={1} max={10} value={style.spacingRidge} onChange={v => ss({ spacingRidge: v })} />
+                  <InlineSl label="Spacing" help="Tests one cell in this many, in plate pixels. Raise it to thin the lines." min={1} max={10} value={style.spacingRidge} onChange={v => ss({ spacingRidge: v })} />
                   <InlineSl label="Radius" help="Smooths the ground before the crests are found. A small radius finds every spur, a large one only the main ridges." min={0.2} max={2} step={0.1} value={style.radiusRidge} onChange={v => ss({ radiusRidge: v })} />
                   <InlineSl label="Threshold" help="How sharply the ground must bend to count as a crest." min={0.005} max={0.5} step={0.005} value={style.thresholdRidge} onChange={v => ss({ thresholdRidge: v })} />
                 </Sub>
@@ -312,7 +312,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
             {(
               <>
                 <Sub>
-                  <InlineSl label="Spacing" help="The gap between ticks, in raster pixels." min={1} max={10} value={style.spacingValley} onChange={v => ss({ spacingValley: v })} />
+                  <InlineSl label="Spacing" help="The gap between ticks, in plate pixels." min={1} max={10} value={style.spacingValley} onChange={v => ss({ spacingValley: v })} />
                   <InlineSl label="Radius" help="The size of the neighbourhood that each height is compared with. A small radius finds every gully, a large one only the main valleys." min={1} max={20} step={1} value={style.radiusValley} onChange={v => ss({ radiusValley: v })} />
                   <InlineSl label="Threshold" help="How far below its surroundings a cell must sit to count as valley, as a share of the whole relief. Lower finds shallower gullies." min={0.005} max={1} step={0.005} value={style.thresholdValley} onChange={v => ss({ thresholdValley: v })} />
                 </Sub>
@@ -325,7 +325,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
             {(
               <>
                 <Sub>
-                  <InlineSl label="Spacing" help="Distance between candidate dots, in raster pixels. Smaller is denser. Below one grid cell, several candidates share a cell." min={0.25} max={4} step={0.05} value={style.spacingStipple} onChange={v => ss({ spacingStipple: v, snapStipple: false })} fmt={v => v.toFixed(2)} />
+                  <InlineSl label="Spacing" help="Distance between candidate dots, in plate pixels. Smaller is denser. Below one grid cell, several candidates share a cell." min={0.25} max={4} step={0.05} value={style.spacingStipple} onChange={v => ss({ spacingStipple: v, snapStipple: false })} fmt={v => v.toFixed(2)} />
                   {style.snapStipple && <Note>This plate keeps the whole-cell dot grid of an older version. Move Spacing to use the finer spacing.</Note>}
                   <InlineSl label="Gamma" help="Density curve exponent. >1 pushes dots toward high-density areas; <1 spreads them more evenly." min={0.05} max={2} step={0.05} value={style.stippleGamma} onChange={v => ss({ stippleGamma: v })} fmt={v => v.toFixed(2)} />
                   <InlineSl label="Jitter" help="Random displacement of each dot within its grid cell. 100% = full cell, 0% = regular grid." min={0} max={1} step={0.05} value={style.stippleJitter} onChange={v => ss({ stippleJitter: v })} fmt={v => Math.round(v * 100) + '%'} />
@@ -440,7 +440,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   <SegRow label="Edge" help="Cells: each step runs along the cell edges, a pixel staircase. Smooth: each step runs along the rounded contour where the tier changes, like a model cut from card." testIdPrefix="bitplane-edge" options={[['cells', 'cells'], ['smooth', 'smooth']]} value={style.edgeBitplane ?? 'cells'} onChange={v => ss({ edgeBitplane: v })} />
                   <Tog label="Risers" small help="Close each step with the verticals down to the plateau below — blocks rather than a flat staircase." checked={style.risersBitplane} onChange={v => ss({ risersBitplane: v })} />
                   {style.edgeBitplane === 'smooth' && style.risersBitplane && (
-                    <InlineSl label="Riser spacing" testId="bitplane-riser-spacing" help="The distance between the verticals along a smooth step, in raster pixels." min={1} max={40} step={0.5} value={style.riserSpacingBitplane ?? 6} onChange={v => ss({ riserSpacingBitplane: v })} fmt={v => v.toFixed(1)} />
+                    <InlineSl label="Riser spacing" testId="bitplane-riser-spacing" help="The distance between the verticals along a smooth step, in plate pixels." min={1} max={40} step={0.5} value={style.riserSpacingBitplane ?? 6} onChange={v => ss({ riserSpacingBitplane: v })} fmt={v => v.toFixed(1)} />
                   )}
                   <InlineSl label="Dither" help="Strength of the 4×4 Bayer screen shading each band into the next. 0 leaves the plateaus bare." min={0} max={1} step={0.05} value={style.ditherBitplane} onChange={v => ss({ ditherBitplane: v })} fmt={v => Math.round(v * 100) + '%'} />
                   <InlineSl label="Dot pitch" help="Grid spacing of the dither dots." min={1} max={20} step={1} value={style.spacingBitplane} onChange={v => ss({ spacingBitplane: v })} fmt={v => v.toFixed(1)} />
@@ -1582,7 +1582,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   <InlineSl label="Tree line" help="No trees grow above this share of the height range. The line is ragged, so a few sites just below it are bare too." min={0} max={1} step={0.01} value={style.treelineTreeLine} onChange={v => ss({ treelineTreeLine: v })} fmt={v => `${Math.round(v * 100)}%`} />
                   <InlineSl label="Broadleaf below" help="Below this share of the height range a site takes a broadleaf round, and above it a conifer." min={0} max={1} step={0.01} value={style.broadleafTreeLine} onChange={v => ss({ broadleafTreeLine: v })} fmt={v => `${Math.round(v * 100)}%`} />
                   <InlineSl label="Steepest" help="No tree stands on ground steeper than this. Below it the forest thins as the slope rises." min={5} max={89} step={1} value={style.steepTreeLine} onChange={v => ss({ steepTreeLine: Math.round(v) })} fmt={v => Math.round(v) + '°'} />
-                  <InlineSl label="Spacing" help="The gap between the sites where a tree can stand, in raster pixels." min={2} max={40} step={0.5} value={style.spacingTreeLine} onChange={v => ss({ spacingTreeLine: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Spacing" help="The gap between the sites where a tree can stand, in plate pixels." min={2} max={40} step={0.5} value={style.spacingTreeLine} onChange={v => ss({ spacingTreeLine: v })} fmt={v => v.toFixed(1)} />
                   <InlineSl label="Symbol size" help="The size of each tree, as a share of the spacing." min={0.2} max={2.5} step={0.05} value={style.sizeTreeLine} onChange={v => ss({ sizeTreeLine: v })} fmt={v => v.toFixed(2)} />
                   <SegGroup label="Tree style" options={[['Drawn', 'drawn'], ['Classic', 'classic'], ['Map', 'map'], ['Scribble', 'scribble']]} testIdOf={(m) => `treeline-style-${m}`}
                     value={style.styleTreeLine ?? 'drawn'} onChange={v => ss({ styleTreeLine: v })} style={{ marginBottom: 8 }} />
@@ -1627,7 +1627,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                     </div>
                   )}
                   <InlineSl label="Stars" help="The highest summits, at most this many. A higher summit draws a larger star or dot. With the point symbol at None, only the links are drawn." min={1} max={300} step={1} value={style.countConstellation} onChange={v => ss({ countConstellation: Math.round(v) })} />
-                  <InlineSl label="Spacing" help="A summit counts only if it is the highest point within this many raster pixels, so no two stars stand closer." min={4} max={200} step={1} value={style.spacingConstellation} onChange={v => ss({ spacingConstellation: Math.round(v) })} />
+                  <InlineSl label="Spacing" help="A summit counts only if it is the highest point within this many plate pixels, so no two stars stand closer." min={4} max={200} step={1} value={style.spacingConstellation} onChange={v => ss({ spacingConstellation: Math.round(v) })} />
                   <SegGroup label="Point symbol" options={[['Star', 'star'], ['Dot', 'dot'], ['None', 'none']]}
                     value={style.markConstellation ?? 'star'} onChange={v => ss({ markConstellation: v })} testIdOf={(m) => `constellation-mark-${m}`} style={{ marginBottom: 8 }} />
                   {(style.markConstellation ?? 'star') !== 'none' && (
@@ -1653,7 +1653,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                     </div>
                   )}
                   <InlineSl label="Fronts" help="The number of contours drawn as fronts. The lower two fifths are warm fronts, the upper two fifths cold fronts, and those between are stationary." min={1} max={30} step={1} value={style.levelsFronts} onChange={v => ss({ levelsFronts: Math.round(v) })} />
-                  <InlineSl label="Spacing" help="The gap between symbols along a front, in raster pixels." min={4} max={120} step={1} value={style.spacingFronts} onChange={v => ss({ spacingFronts: Math.round(v) })} />
+                  <InlineSl label="Spacing" help="The gap between symbols along a front, in plate pixels." min={4} max={120} step={1} value={style.spacingFronts} onChange={v => ss({ spacingFronts: Math.round(v) })} />
                   <InlineSl label="Symbol size" help="The size of each symbol, as a share of the spacing." min={0.2} max={3} step={0.05} value={style.sizeFronts} onChange={v => ss({ sizeFronts: v })} fmt={v => v.toFixed(2)} />
                   <InlineSl label="Blur" help="Blur on the ground before the fronts are traced, so they run smooth." min={0} max={12} step={0.5} value={style.radiusFronts} onChange={v => ss({ radiusFronts: v })} fmt={v => v.toFixed(1)} />
                   <Tog label="Solid symbols" help="Draws a smaller copy inside each symbol, so it reads as a solid mark." testId="fronts-solid" checked={!!style.solidFronts} onChange={v => ss({ solidFronts: v })} />
@@ -1674,7 +1674,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                       {`${symbolNotes.Tally.marks.toLocaleString()} marks`}
                     </div>
                   )}
-                  <InlineSl label="Cell" help="The size of each counted patch, in raster pixels." min={6} max={120} step={1} value={style.cellTally} onChange={v => ss({ cellTally: Math.round(v) })} />
+                  <InlineSl label="Cell" help="The size of each counted patch, in plate pixels." min={6} max={120} step={1} value={style.cellTally} onChange={v => ss({ cellTally: Math.round(v) })} />
                   <InlineSl label="Most marks" help="The count on the highest ground. Every five marks make one gate." min={1} max={40} step={1} value={style.maxTally} onChange={v => ss({ maxTally: Math.round(v) })} />
                   <InlineSl label="Jitter" help="How far each stroke moves at random, so the count looks kept by hand." min={0} max={1.5} step={0.05} value={style.jitterTally} onChange={v => ss({ jitterTally: v })} fmt={v => v.toFixed(2)} />
                   <InlineSl label="Seed" min={1} max={999} step={1} value={style.seedTally} onChange={v => ss({ seedTally: Math.round(v) })} />
@@ -1696,8 +1696,8 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   <InlineSl label="Wind from" help="The bearing the wind blows from. Rain falls hardest on the slopes that face it." min={0} max={360} step={1} value={style.azimuthRain} onChange={v => ss({ azimuthRain: Math.round(v) })} fmt={v => Math.round(v) + '°'} />
                   <InlineSl label="Lift" help="How much more rain falls where the wind is forced uphill." min={0} max={3} step={0.05} value={style.liftRain} onChange={v => ss({ liftRain: v })} fmt={v => v.toFixed(2)} />
                   <InlineSl label="Rain shadow" help="How much drier the ground is behind higher ground upwind." min={0} max={2} step={0.05} value={style.shadowRain} onChange={v => ss({ shadowRain: v })} fmt={v => v.toFixed(2)} />
-                  <InlineSl label="Spacing" help="The gap between the sites where a streak can fall, in raster pixels." min={1} max={20} step={0.5} value={style.spacingRain} onChange={v => ss({ spacingRain: v })} fmt={v => v.toFixed(1)} />
-                  <InlineSl label="Streak length" help="The length of each streak, in raster pixels. Streaks run downwind." min={1} max={40} step={0.5} value={style.lengthRain} onChange={v => ss({ lengthRain: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Spacing" help="The gap between the sites where a streak can fall, in plate pixels." min={1} max={20} step={0.5} value={style.spacingRain} onChange={v => ss({ spacingRain: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Streak length" help="The length of each streak, in plate pixels. Streaks run downwind." min={1} max={40} step={0.5} value={style.lengthRain} onChange={v => ss({ lengthRain: v })} fmt={v => v.toFixed(1)} />
                   <InlineSl label="Seed" min={1} max={999} step={1} value={style.seedRain} onChange={v => ss({ seedRain: Math.round(v) })} />
                 </Sub>
                 <ModeStyleOverride prefix="Rain" style={style} ss={ss} gradientStops={gradientStops} setGradientStops={sg} />
@@ -1715,7 +1715,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                     </div>
                   )}
                   <InlineSl label="Wind from" help="The bearing the wind blows from. The ripple crests run across it." min={0} max={360} step={1} value={style.azimuthRipples} onChange={v => ss({ azimuthRipples: Math.round(v) })} fmt={v => Math.round(v) + '°'} />
-                  <InlineSl label="Wavelength" help="The gap between ripple crests, in raster pixels. A gap under three grid cells is widened to three." min={2} max={60} step={0.5} value={style.wavelengthRipples} onChange={v => ss({ wavelengthRipples: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Wavelength" help="The gap between ripple crests, in plate pixels. A gap under three grid cells is widened to three." min={2} max={60} step={0.5} value={style.wavelengthRipples} onChange={v => ss({ wavelengthRipples: v })} fmt={v => v.toFixed(1)} />
                   <InlineSl label="Warp" help="How far the height bends the crests. At 1 the full height range shifts them by 9% of the plate." min={0} max={4} step={0.05} value={style.warpRipples} onChange={v => ss({ warpRipples: v })} fmt={v => v.toFixed(2)} />
                   <InlineSl label="Dune field top" help="Sand covers the ground below this share of the height range. Above it is rock." min={0.05} max={1} step={0.01} value={style.topRipples} onChange={v => ss({ topRipples: v })} fmt={v => `${Math.round(v * 100)}%`} />
                   <Tog label="Rock contours" help="Contours of the rock above the dune field, as a second pen. The first is the dune field's edge." testId="ripples-rock" checked={!!style.rockRipples} onChange={v => ss({ rockRipples: v })} />
@@ -1741,8 +1741,8 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                       {`${symbolNotes.Sediment.dots.toLocaleString()} dots`}
                     </div>
                   )}
-                  <InlineSl label="Spacing" help="Distance between the dots before they move, in raster pixels. Smaller gives more dots." min={1} max={30} step={0.25} value={style.spacingSediment} onChange={v => ss({ spacingSediment: v })} fmt={v => v.toFixed(2)} />
-                  <InlineSl label="Travel" help="The farthest a dot slides down the slope, in raster pixels. At 0 the dots stay where they start. A long travel empties the slopes and fills the gullies." min={0} max={600} step={5} value={style.travelSediment} onChange={v => ss({ travelSediment: Math.round(v) })} />
+                  <InlineSl label="Spacing" help="Distance between the dots before they move, in plate pixels. Smaller gives more dots." min={1} max={30} step={0.25} value={style.spacingSediment} onChange={v => ss({ spacingSediment: v })} fmt={v => v.toFixed(2)} />
+                  <InlineSl label="Travel" help="The farthest a dot slides down the slope, in plate pixels. At 0 the dots stay where they start. A long travel empties the slopes and fills the gullies." min={0} max={600} step={5} value={style.travelSediment} onChange={v => ss({ travelSediment: Math.round(v) })} />
                   <InlineSl label="Gap" help="The clear distance a dot keeps from the dots that settled before it, as a share of Spacing. Raise it until the dots do not touch for your pen. A wide gap makes the queues longer and drops more dots." min={0.2} max={1.5} step={0.05} value={style.gapSediment} onChange={v => ss({ gapSediment: v })} fmt={v => `${v.toFixed(2)} × spacing`} />
                   <InlineSl label="Flat below" help="A dot stops where the ground is flatter than this share of the steep slopes of the plate. Raise it and the dots settle earlier, at the foot of each slope." min={0} max={0.5} step={0.01} value={style.flatSediment} onChange={v => ss({ flatSediment: v })} fmt={v => `${Math.round(v * 100)}%`} />
                   <InlineSl label="Blur" help="Blur on the heights before the dots move, in grid cells. More blur gives straighter paths and fewer, larger queues." min={0} max={12} step={1} value={style.radiusSediment} onChange={v => ss({ radiusSediment: Math.round(v) })} />
@@ -1766,7 +1766,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   <InlineSl label="Cold line" help="Frost grows only above this share of the height range." min={0} max={1} step={0.01} value={style.coldHoarfrost} onChange={v => ss({ coldHoarfrost: v })} fmt={v => `${Math.round(v * 100)}%`} />
                   <InlineSl label="Crystals" help="The most ice particles that stick. Each one joins the particle it touched, so more particles grow longer branches." min={10} max={40000} step={10} value={style.countHoarfrost} onChange={v => ss({ countHoarfrost: Math.round(v) })} />
                   <InlineSl label="Seeds" help="The number of summits the frost starts from." min={1} max={40} step={1} value={style.seedsHoarfrost} onChange={v => ss({ seedsHoarfrost: Math.round(v) })} />
-                  <InlineSl label="Cell" help="The size of one ice particle, in raster pixels." min={1} max={20} step={0.5} value={style.cellHoarfrost} onChange={v => ss({ cellHoarfrost: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Cell" help="The size of one ice particle, in plate pixels." min={1} max={20} step={0.5} value={style.cellHoarfrost} onChange={v => ss({ cellHoarfrost: v })} fmt={v => v.toFixed(1)} />
                   <Tog label="Cold line" help="The cold line itself, as a dotted second pen." testId="hoarfrost-line" checked={!!style.lineHoarfrost} onChange={v => ss({ lineHoarfrost: v })} />
                   <InlineSl label="Seed" min={1} max={999} step={1} value={style.seedHoarfrost} onChange={v => ss({ seedHoarfrost: Math.round(v) })} />
                 </Sub>
@@ -1786,7 +1786,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                       {`${symbolNotes.Stitch.stitches.toLocaleString()} stitches`}
                     </div>
                   )}
-                  <InlineSl label="Cell" help="The size of one stitch, in raster pixels." min={2} max={60} step={0.5} value={style.cellStitch} onChange={v => ss({ cellStitch: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Cell" help="The size of one stitch, in plate pixels." min={2} max={60} step={0.5} value={style.cellStitch} onChange={v => ss({ cellStitch: v })} fmt={v => v.toFixed(1)} />
                   <InlineSl label="Bands" help="The number of height classes, each with an equal share of the ground. The lowest is bare cloth and the next takes half stitches." min={3} max={9} step={1} value={style.bandsStitch} onChange={v => ss({ bandsStitch: Math.round(v) })} />
                   <ColorRow label="Light thread" value={style.lightColorStitch} onChange={v => ss({ lightColorStitch: v })} />
                   <Tog label="Backstitch" help="An outline along every cell edge where the class changes, as a third pen." testId="stitch-back" checked={!!style.backStitch} onChange={v => ss({ backStitch: v })} />
@@ -1807,8 +1807,8 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   )}
                   <InlineSl label="Sun azimuth" help="The bearing of the sun. Each shaft runs away from it, from the crest that casts a shadow to the place where the light lands." min={0} max={360} step={1} value={style.azimuthShafts} onChange={v => ss({ azimuthShafts: Math.round(v) })} fmt={v => Math.round(v) + '°'} />
                   <InlineSl label="Sun altitude" help="The height of the sun above the horizon. A low sun casts long shafts across whole valleys. A high sun casts short ones under the steepest crests." min={1} max={80} step={1} value={style.altitudeShafts} onChange={v => ss({ altitudeShafts: Math.round(v) })} fmt={v => Math.round(v) + '°'} />
-                  <InlineSl label="Spacing" help="The gap between shafts, in raster pixels." min={1} max={60} step={0.5} value={style.spacingShafts} onChange={v => ss({ spacingShafts: v })} fmt={v => v.toFixed(1)} />
-                  <InlineSl label="Min length" help="The shortest shaft drawn, in raster pixels. Raise it to drop the short shafts that every bump on a rough slope casts." min={0} max={120} step={1} value={style.minLenShafts} onChange={v => ss({ minLenShafts: v })} />
+                  <InlineSl label="Spacing" help="The gap between shafts, in plate pixels." min={1} max={60} step={0.5} value={style.spacingShafts} onChange={v => ss({ spacingShafts: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Min length" help="The shortest shaft drawn, in plate pixels. Raise it to drop the short shafts that every bump on a rough slope casts." min={0} max={120} step={1} value={style.minLenShafts} onChange={v => ss({ minLenShafts: v })} />
                   <Tog label="Landings" help="A short tick across each shaft where it meets the ground, as a second pen. Together the ticks trace the edge of the shadow." testId="shafts-feet" checked={!!style.feetShafts} onChange={v => ss({ feetShafts: v })} />
                 </Sub>
                 <ModeStyleOverride prefix="Shafts" style={style} ss={ss} gradientStops={gradientStops} setGradientStops={sg} />
@@ -1820,14 +1820,14 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
             {(
               <>
                 <Sub>
-                  <InlineSl label="Spacing" help="The gap between traces, in raster pixels." min={2} max={80} step={0.5} value={style.spacingWiggle} onChange={v => ss({ spacingWiggle: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Spacing" help="The gap between traces, in plate pixels." min={2} max={80} step={0.5} value={style.spacingWiggle} onChange={v => ss({ spacingWiggle: v })} fmt={v => v.toFixed(1)} />
                   <InlineSl label="Angle" help="The bearing of the traces. At 90° they run down the plate, as on a seismic section." min={0} max={180} step={1} value={style.angleWiggle} onChange={v => ss({ angleWiggle: Math.round(v) })} fmt={v => Math.round(v) + '°'} />
                   <InlineSl label="Gain" help="How far a trace swings. At 1, the sharpest ground swings a trace half way to its neighbour." min={0.1} max={4} step={0.05} value={style.gainWiggle} onChange={v => ss({ gainWiggle: v })} fmt={v => v.toFixed(2)} />
-                  <InlineSl label="Detrend" help="The radius of the mean that each height is measured against, in raster pixels. A trace swings where the ground stands above or below that mean. A short radius picks out small forms, a long one whole ridges." min={2} max={120} step={1} value={style.detrendWiggle} onChange={v => ss({ detrendWiggle: v })} />
+                  <InlineSl label="Detrend" help="The radius of the mean that each height is measured against, in plate pixels. A trace swings where the ground stands above or below that mean. A short radius picks out small forms, a long one whole ridges." min={2} max={120} step={1} value={style.detrendWiggle} onChange={v => ss({ detrendWiggle: v })} />
                   <InlineSl label="Clip" help="The widest swing allowed, in spacings. Under 1, no trace reaches its neighbour." min={0.2} max={4} step={0.1} value={style.clipWiggle} onChange={v => ss({ clipWiggle: v })} fmt={v => v.toFixed(1)} />
                   <SegRow label="Lobes" help="Which swings are filled with strokes, as a second pen. Positive: ground above its surroundings. Negative: ground below. None: the traces alone." testIdPrefix="wiggle-lobes" options={[['positive', 'positive'], ['negative', 'negative'], ['none', 'none']]} value={style.lobesWiggle ?? 'positive'} onChange={v => ss({ lobesWiggle: v })} />
                   {style.lobesWiggle !== 'none' && (
-                    <InlineSl label="Lobe pitch" help="The gap between the strokes that fill a lobe, in raster pixels. Match it to the pen width for a solid lobe." min={1} max={20} step={0.5} value={style.pitchWiggle} onChange={v => ss({ pitchWiggle: v })} fmt={v => v.toFixed(1)} />
+                    <InlineSl label="Lobe pitch" help="The gap between the strokes that fill a lobe, in plate pixels. Match it to the pen width for a solid lobe." min={1} max={20} step={0.5} value={style.pitchWiggle} onChange={v => ss({ pitchWiggle: v })} fmt={v => v.toFixed(1)} />
                   )}
                 </Sub>
                 <ModeStyleOverride prefix="Wiggle" style={style} ss={ss} gradientStops={gradientStops} setGradientStops={sg} />
@@ -1844,8 +1844,8 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                       {`${Math.round(symbolNotes.Envelope.spanned * 100)}% of the net stands clear of the ground`}
                     </div>
                   )}
-                  <InlineSl label="Span" help="How tight the surface is pulled over the summits, in raster pixels. A valley this wide is bridged with a sag of a quarter of the height range. A short span follows the ground into every side valley. A long one clears whole basins." min={8} max={600} step={1} value={style.spanEnvelope} onChange={v => ss({ spanEnvelope: v })} />
-                  <InlineSl label="Spacing" help="The gap between the lines of the net, in raster pixels." min={1} max={60} step={0.5} value={style.spacingEnvelope} onChange={v => ss({ spacingEnvelope: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Span" help="How tight the surface is pulled over the summits, in plate pixels. A valley this wide is bridged with a sag of a quarter of the height range. A short span follows the ground into every side valley. A long one clears whole basins." min={8} max={600} step={1} value={style.spanEnvelope} onChange={v => ss({ spanEnvelope: v })} />
+                  <InlineSl label="Spacing" help="The gap between the lines of the net, in plate pixels." min={1} max={60} step={0.5} value={style.spacingEnvelope} onChange={v => ss({ spacingEnvelope: v })} fmt={v => v.toFixed(1)} />
                   <InlineSl label="Angle" help="The bearing of the net's first family of lines." min={0} max={180} step={1} value={style.angleEnvelope} onChange={v => ss({ angleEnvelope: Math.round(v) })} fmt={v => Math.round(v) + '°'} />
                   <Tog label="Cross lines" help="A second family of lines, square to the first, so the net has meshes." testId="envelope-cross" checked={!!style.crossEnvelope} onChange={v => ss({ crossEnvelope: v })} />
                   <Tog label="Whole surface" help="Draws the net on the crests too, where it lies on the ground. Off, each valley carries its own piece of net." testId="envelope-whole" checked={!!style.wholeEnvelope} onChange={v => ss({ wholeEnvelope: v })} />
@@ -1877,9 +1877,9 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                     <InlineSl label="Angle" testId="loxo-angle" help="The angle between each line and the fall line. At 0° the lines run straight down the slope, at 90° along the contours. Between, they wind round every summit and hollow." min={0} max={89} step={1} value={style.angleLoxo ?? 60} onChange={v => ss({ angleLoxo: Math.round(v) })} fmt={v => Math.round(v) + '°'} />
                   )}
                   <SegRow label="Turn" help="Which way the lines turn from the fall line, seen walking down it." testIdPrefix="loxo-turn" options={[['right', 'right'], ['left', 'left']]} value={style.turnLoxo ?? 'right'} onChange={v => ss({ turnLoxo: v })} />
-                  <InlineSl label="Spacing" help="The gap between lines, in raster pixels." min={1} max={40} step={0.5} value={style.spacingLoxo ?? 6} onChange={v => ss({ spacingLoxo: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Spacing" help="The gap between lines, in plate pixels." min={1} max={40} step={0.5} value={style.spacingLoxo ?? 6} onChange={v => ss({ spacingLoxo: v })} fmt={v => v.toFixed(1)} />
                   <InlineSl label="Min slope" help="Ground flatter than this has no fall line, and the lines stop there." min={0} max={20} step={0.5} value={style.minSlopeLoxo ?? 2} onChange={v => ss({ minSlopeLoxo: v })} fmt={v => `${v}°`} />
-                  <InlineSl label="Blur" help="Blur on the heights before the lines read the slope, in raster pixels. More blur gives longer, calmer curves." min={0} max={60} step={1} value={style.radiusLoxo ?? 8} onChange={v => ss({ radiusLoxo: Math.round(v) })} />
+                  <InlineSl label="Blur" help="Blur on the heights before the lines read the slope, in plate pixels. More blur gives longer, calmer curves." min={0} max={60} step={1} value={style.radiusLoxo ?? 8} onChange={v => ss({ radiusLoxo: Math.round(v) })} />
                   {!geoTiffBbox && (
                     <InlineSl label="Pixel size" help="Metres per pixel. This raster is not georeferenced, so the app cannot know its scale." min={0.5} max={200} step={0.5} value={style.cellMetresLoxo} onChange={v => ss({ cellMetresLoxo: v })} fmt={v => `${v} m`} />
                   )}
@@ -1903,8 +1903,8 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   )}
                   <InlineSl label="Keep" testId="breaks-keep" help="The share of the sloping ground, sharpest breaks first, where a breakline may run. Lower it to keep only the sharpest breaks." min={0.05} max={1} step={0.05} value={style.keepBreaks ?? 0.5} onChange={v => ss({ keepBreaks: v })} fmt={v => Math.round(v * 100) + '%'} />
                   <InlineSl label="Min slope" help="Ground flatter than this gets no breaklines." min={0} max={30} step={0.5} value={style.minSlopeBreaks ?? 4} onChange={v => ss({ minSlopeBreaks: v })} fmt={v => `${v}°`} />
-                  <InlineSl label="Blur" help="Blur on the heights, in raster pixels. A break of slope is a second derivative, and on raw data that is noise. More blur finds fewer, broader breaks." min={0} max={60} step={1} value={style.radiusBreaks ?? 8} onChange={v => ss({ radiusBreaks: Math.round(v) })} />
-                  <InlineSl label="Min length" help="A breakline shorter than this, in raster pixels, is left out." min={0} max={200} step={1} value={style.minLengthBreaks ?? 12} onChange={v => ss({ minLengthBreaks: Math.round(v) })} />
+                  <InlineSl label="Blur" help="Blur on the heights, in plate pixels. A break of slope is a second derivative, and on raw data that is noise. More blur finds fewer, broader breaks." min={0} max={60} step={1} value={style.radiusBreaks ?? 8} onChange={v => ss({ radiusBreaks: Math.round(v) })} />
+                  <InlineSl label="Min length" help="A breakline shorter than this, in plate pixels, is left out." min={0} max={200} step={1} value={style.minLengthBreaks ?? 12} onChange={v => ss({ minLengthBreaks: Math.round(v) })} />
                   <InlineSl label="Smoothing" help="Chaikin corner-cutting passes on each line." min={0} max={4} step={1} value={style.smoothingBreaks ?? 2} onChange={v => ss({ smoothingBreaks: Math.round(v) })} />
                   <Tog label="Convex breaks" testId="breaks-convex" help="The top edge of a steep face, where the ground falls away. Solid by default." checked={style.convexBreaks !== false} onChange={v => ss({ convexBreaks: v })} />
                   <Tog label="Concave breaks" testId="breaks-concave" help="The foot of a steep face, where the ground levels out. Its own pen layer, dotted by default." checked={style.concaveBreaks !== false} onChange={v => ss({ concaveBreaks: v })} />
@@ -1933,7 +1933,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                       {`${symbolNotes.Morse.cols} cols · ${symbolNotes.Morse.summits} summits`}
                     </div>
                   )}
-                  <InlineSl label="Blur" testId="morse-blur" help="Blur on the heights before the cols are found, in raster pixels. More blur finds fewer, larger forms." min={0} max={120} step={1} value={style.radiusMorse ?? 16} onChange={v => ss({ radiusMorse: Math.round(v) })} />
+                  <InlineSl label="Blur" testId="morse-blur" help="Blur on the heights before the cols are found, in plate pixels. More blur finds fewer, larger forms." min={0} max={120} step={1} value={style.radiusMorse ?? 16} onChange={v => ss({ radiusMorse: Math.round(v) })} />
                   <InlineSl label="Persistence" testId="morse-persistence" help="How far the lower of a col's two summits must stand above the col, as a share of the height range. Raise it to keep only the main cols." min={0} max={0.3} step={0.005} value={style.persistenceMorse ?? 0.02} onChange={v => ss({ persistenceMorse: v })} fmt={v => (v * 100).toFixed(1) + '%'} />
                   <Tog label="Courses" testId="morse-courses" help="The lines that run from each col down to the hollows, as a second pen. Dashed by default." checked={style.coursesMorse !== false} onChange={v => ss({ coursesMorse: v })} />
                   {style.coursesMorse !== false && (
@@ -1942,7 +1942,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   )}
                   <Tog label="Cols and summits" testId="morse-marks" help="A cross on each col and a triangle on each summit, as a third pen." checked={style.marksMorse !== false} onChange={v => ss({ marksMorse: v })} />
                   {style.marksMorse !== false && (
-                    <InlineSl label="Size" help="The width of the cross and the triangle, in raster pixels." min={2} max={60} step={1} value={style.sizeMorse ?? 10} onChange={v => ss({ sizeMorse: Math.round(v) })} />
+                    <InlineSl label="Size" help="The width of the cross and the triangle, in plate pixels." min={2} max={60} step={1} value={style.sizeMorse ?? 10} onChange={v => ss({ sizeMorse: Math.round(v) })} />
                   )}
                 </Sub>
                 <ModeStyleOverride prefix="Morse" style={style} ss={ss} gradientStops={gradientStops} setGradientStops={sg} />
@@ -1962,7 +1962,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   <InlineSl label="Lines" testId="flowtime-levels" help="How many lines, evenly spaced in time, up to the time that 95% of the ground is faster than." min={2} max={60} step={1} value={style.levelsFlowTime ?? 15} onChange={v => ss({ levelsFlowTime: Math.round(v) })} />
                   <InlineSl label="Channel speed" help="How much faster water runs where more ground drains through it. At 0 the speed follows the slope alone, and the lines lie like contours of the slope's length." min={0} max={1} step={0.02} value={style.speedupFlowTime ?? 0.32} onChange={v => ss({ speedupFlowTime: v })} fmt={v => v.toFixed(2)} />
                   <InlineSl label="Plain" help="Ground below this share of the height range is the plain where the water arrives." min={0} max={0.5} step={0.01} value={style.plainFlowTime ?? 0.03} onChange={v => ss({ plainFlowTime: v })} fmt={v => Math.round(v * 100) + '%'} />
-                  <InlineSl label="Blur" help="Blur on the heights before the water reads them, in raster pixels." min={0} max={60} step={1} value={style.radiusFlowTime ?? 12} onChange={v => ss({ radiusFlowTime: Math.round(v) })} />
+                  <InlineSl label="Blur" help="Blur on the heights before the water reads them, in plate pixels." min={0} max={60} step={1} value={style.radiusFlowTime ?? 12} onChange={v => ss({ radiusFlowTime: Math.round(v) })} />
                   <InlineSl label="Smoothing" help="Chaikin corner-cutting passes on each line." min={0} max={6} step={1} value={style.smoothingFlowTime ?? 2} onChange={v => ss({ smoothingFlowTime: Math.round(v) })} />
                   {!geoTiffBbox && (
                     <InlineSl label="Pixel size" help="Metres per pixel. This raster is not georeferenced, so the app cannot know its scale." min={0.5} max={200} step={0.5} value={style.cellMetresFlowTime} onChange={v => ss({ cellMetresFlowTime: v })} fmt={v => `${v} m`} />
@@ -1985,9 +1985,9 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                       {`${symbolNotes.Louvre.cells.toLocaleString()} bars`}
                     </div>
                   )}
-                  <InlineSl label="Pitch" testId="louvre-pitch" help="The distance between rows, in raster pixels. Each row holds one band of bars." min={3} max={80} step={0.5} value={style.pitchLouvre ?? 18} onChange={v => ss({ pitchLouvre: v })} fmt={v => v.toFixed(1)} />
-                  <InlineSl label="Cell" testId="louvre-cell" help="The length of each bar along its row, in raster pixels." min={2} max={120} step={0.5} value={style.cellLouvre ?? 24} onChange={v => ss({ cellLouvre: v })} fmt={v => v.toFixed(1)} />
-                  <InlineSl label="Gap" help="The space left between two bars in a row, in raster pixels." min={0} max={20} step={0.25} value={style.gapLouvre ?? 1} onChange={v => ss({ gapLouvre: v })} fmt={v => v.toFixed(2)} />
+                  <InlineSl label="Pitch" testId="louvre-pitch" help="The distance between rows, in plate pixels. Each row holds one band of bars." min={3} max={80} step={0.5} value={style.pitchLouvre ?? 18} onChange={v => ss({ pitchLouvre: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Cell" testId="louvre-cell" help="The length of each bar along its row, in plate pixels." min={2} max={120} step={0.5} value={style.cellLouvre ?? 24} onChange={v => ss({ cellLouvre: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Gap" help="The space left between two bars in a row, in plate pixels." min={0} max={20} step={0.25} value={style.gapLouvre ?? 1} onChange={v => ss({ gapLouvre: v })} fmt={v => v.toFixed(2)} />
                   <InlineSl label="Angle" help="The bearing of the rows. At 0° they run east." min={0} max={180} step={1} value={style.angleLouvre ?? 0} onChange={v => ss({ angleLouvre: Math.round(v) })} fmt={v => Math.round(v) + '°'} />
                   <Tog label="Stagger" testId="louvre-stagger" help="Every second row moves half a cell along, as bricks are laid." checked={!!style.staggerLouvre} onChange={v => ss({ staggerLouvre: v })} />
                   <div style={{ marginBottom: 8 }}>
@@ -2003,12 +2003,12 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   <InlineSl label="Floor" testId="louvre-floor" help="The value at or below which a cell stays empty, as a share of the full range. The bars grow from zero above it." min={0} max={0.95} step={0.01} value={style.floorLouvre ?? 0.15} onChange={v => ss({ floorLouvre: v })} fmt={v => Math.round(v * 100) + '%'} />
                   <InlineSl label="Gamma" help="The curve from value to depth. Above 1, only the highest values get deep bars. Below 1, the bars deepen early." min={0.2} max={3} step={0.05} value={style.gammaLouvre ?? 1} onChange={v => ss({ gammaLouvre: v })} fmt={v => v.toFixed(2)} />
                   <InlineSl label="Steps" help="The number of depths a bar can take. At 0, any depth." min={0} max={12} step={1} value={style.stepsLouvre ?? 0} onChange={v => ss({ stepsLouvre: Math.round(v) })} fmt={v => (v ? String(Math.round(v)) : 'any')} />
-                  <InlineSl label="Blur" help="Blur on the value before it is read, in raster pixels." min={0} max={40} step={1} value={style.blurLouvre ?? 2} onChange={v => ss({ blurLouvre: Math.round(v) })} />
+                  <InlineSl label="Blur" help="Blur on the value before it is read, in plate pixels." min={0} max={40} step={1} value={style.blurLouvre ?? 2} onChange={v => ss({ blurLouvre: Math.round(v) })} />
                   <SegRow label="Hang" help="Where a bar starts. Top: it hangs from the upper edge of its row. Bottom: it stands on the lower edge. Centre: it grows both ways from the middle of the row." testIdPrefix="louvre-hang" options={[['top', 'top'], ['bottom', 'bottom'], ['centre', 'centre']]} value={style.hangLouvre ?? 'top'} onChange={v => ss({ hangLouvre: v })} />
                   <SegRow label="Edge" help="How the free edge of a bar follows the value. Stepped: one depth per bar, read at its middle. Sloped: a straight edge between the depths at its two ends. Traced: the edge follows the value along the bar." testIdPrefix="louvre-edge" options={[['stepped', 'stepped'], ['sloped', 'sloped'], ['traced', 'traced']]} value={style.edgeLouvre ?? 'stepped'} onChange={v => ss({ edgeLouvre: v })} />
                   <SegRow label="Fill" help="How a bar is inked. Solid: a filled area. The SVG writes it as a filled path, or as hatch when Filled areas in Output is set to Hatch. Lines: strokes along the row that close into a solid band at the pen width. Comb: strokes across the bar. None: the outline alone." testIdPrefix="louvre-fill" columns={4} options={[['solid', 'solid'], ['lines', 'lines'], ['comb', 'comb'], ['none', 'none']]} value={style.barLouvre ?? 'solid'} onChange={v => ss({ barLouvre: v })} />
                   {(style.barLouvre === 'lines' || style.barLouvre === 'comb') && (
-                    <InlineSl label="Fill pitch" testId="louvre-fill-pitch" help="The distance between fill strokes, in raster pixels. Set it to the pen width at the plotted size for a solid bar." min={0.25} max={10} step={0.25} value={style.strokePitchLouvre ?? 1.5} onChange={v => ss({ strokePitchLouvre: v })} fmt={v => v.toFixed(2)} />
+                    <InlineSl label="Fill pitch" testId="louvre-fill-pitch" help="The distance between fill strokes, in plate pixels. Set it to the pen width at the plotted size for a solid bar." min={0.25} max={10} step={0.25} value={style.strokePitchLouvre ?? 1.5} onChange={v => ss({ strokePitchLouvre: v })} fmt={v => v.toFixed(2)} />
                   )}
                   <Tog label="Outline" testId="louvre-outline" help="A stroke round each bar." checked={style.outlineLouvre !== false} onChange={v => ss({ outlineLouvre: v })} />
                 </Sub>
@@ -2029,11 +2029,11 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   <InlineSl label="Min prominence" testId="prom-min" help="How far a summit must stand above its key col to be drawn, as a share of the height range. The key col is the highest col on the way to higher ground. Each summit is drawn with the outline of the ground above its key col." min={0.002} max={0.3} step={0.002} value={style.minProminenceProm ?? 0.02} onChange={v => ss({ minProminenceProm: v })} fmt={v => (Math.round(v * 1000) / 10) + '%'} />
                   <InlineSl label="Summits" help="The most summits drawn, the most prominent first." min={1} max={200} step={1} value={style.countProm ?? 40} onChange={v => ss({ countProm: Math.round(v) })} />
                   <InlineSl label="Plain" help="The highest summit has no key col. Its outline is drawn at this share of the height range above the lowest ground." min={0} max={0.5} step={0.01} value={style.plainProm ?? 0.03} onChange={v => ss({ plainProm: v })} fmt={v => Math.round(v * 100) + '%'} />
-                  <InlineSl label="Blur" help="Blur on the heights before the summits and cols are found, in raster pixels. More blur finds fewer, larger forms." min={0} max={60} step={1} value={style.radiusProm ?? 12} onChange={v => ss({ radiusProm: Math.round(v) })} />
+                  <InlineSl label="Blur" help="Blur on the heights before the summits and cols are found, in plate pixels. More blur finds fewer, larger forms." min={0} max={60} step={1} value={style.radiusProm ?? 12} onChange={v => ss({ radiusProm: Math.round(v) })} />
                   <InlineSl label="Smoothing" help="Chaikin corner-cutting passes on each outline." min={0} max={4} step={1} value={style.smoothingProm ?? 2} onChange={v => ss({ smoothingProm: Math.round(v) })} />
                   <Tog label="Summits and key cols" testId="prom-marks" help="A triangle on each summit and a cross on each key col, as a second pen." checked={style.marksProm !== false} onChange={v => ss({ marksProm: v })} />
                   {style.marksProm !== false && (
-                    <InlineSl label="Size" help="The width of the triangle and the cross, in raster pixels." min={2} max={60} step={1} value={style.sizeProm ?? 10} onChange={v => ss({ sizeProm: Math.round(v) })} />
+                    <InlineSl label="Size" help="The width of the triangle and the cross, in plate pixels." min={2} max={60} step={1} value={style.sizeProm ?? 10} onChange={v => ss({ sizeProm: Math.round(v) })} />
                   )}
                 </Sub>
                 <ModeStyleOverride prefix="Prom" style={style} ss={ss} gradientStops={gradientStops} setGradientStops={sg} />
@@ -2052,7 +2052,7 @@ export const ModeSections = memo(function ModeSections({ coralNote, cover, mapGr
                   )}
                   <InlineSl label="Points" help="The number of points in the network. They gather where the ground bends." min={10} max={20000} step={10} value={style.countTin} onChange={v => ss({ countTin: Math.round(v) })} />
                   <InlineSl label="Floor" help="The chance of a point on smooth ground, so a flat still gets a few facets." min={0} max={1} step={0.01} value={style.floorTin} onChange={v => ss({ floorTin: v })} fmt={v => v.toFixed(2)} />
-                  <InlineSl label="Hatch pitch" help="The gap between hatch lines on a facet that faces away from the sun, in raster pixels. Lit facets hatch sparser." min={0.5} max={20} step={0.1} value={style.pitchTin} onChange={v => ss({ pitchTin: v })} fmt={v => v.toFixed(1)} />
+                  <InlineSl label="Hatch pitch" help="The gap between hatch lines on a facet that faces away from the sun, in plate pixels. Lit facets hatch sparser." min={0.5} max={20} step={0.1} value={style.pitchTin} onChange={v => ss({ pitchTin: v })} fmt={v => v.toFixed(1)} />
                   <InlineSl label="Sun azimuth" help="The bearing of the sun, at 45° above the horizon." min={0} max={360} step={1} value={style.azimuthTin} onChange={v => ss({ azimuthTin: Math.round(v) })} fmt={v => Math.round(v) + '°'} />
                   <Tog label="Edges" help="The triangle edges, as a second pen." testId="tin-edges" checked={!!style.edgesTin} onChange={v => ss({ edgesTin: v })} />
                   <InlineSl label="Seed" min={1} max={999} step={1} value={style.seedTin} onChange={v => ss({ seedTin: Math.round(v) })} />

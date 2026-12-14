@@ -310,8 +310,8 @@ function typicalSlope(terrain, grid) {
 /** Peaks first, one track per neighbourhood. Flow's seeding, and for the same
  *  reason: ridges claim their lines before anything below them can. */
 function descentSeeds(terrain, spacing, occ) {
-  const { grid, gridMask, rows, cols, scl } = terrain
-  const pitch = Math.max(1, (spacing ?? 12) / scl)
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
+  const pitch = Math.max(1, (spacing ?? 12) / unit)
   const cand = []
   for (let rf = 1; rf < rows - 1; rf += pitch) {
     const r = Math.min(rows - 2, Math.round(rf))
@@ -348,9 +348,9 @@ function claimRun(run, occ, cols, rows, radius) {
  * wants the same set of tracks and differs only in what it draws along them.
  */
 function descentRuns(terrain, p, o) {
-  const { rows, cols, scl } = terrain
+  const { rows, cols, scl, unit = scl } = terrain
   const occ = new Uint8Array(rows * cols)
-  const radius = Math.max(1, Math.round(((o.spacing ?? 12) / scl) * 0.45))
+  const radius = Math.max(1, Math.round(((o.spacing ?? 12) / unit) * 0.45))
   const dGrid = descentGrid(terrain, o)
   const opts = { ...o, slopeRef: typicalSlope(terrain, dGrid), grid: dGrid }
   // A run has to go somewhere. Counting samples is not enough: a seed on flat
@@ -359,7 +359,7 @@ function descentRuns(terrain, p, o) {
   // noise over the whole raster rather than as tracks. The test is *travelled
   // distance*, against the seed pitch — anything that has not covered its own
   // spacing was never a descent.
-  const pitch = Math.max(1, (o.spacing ?? 12) / scl)
+  const pitch = Math.max(1, (o.spacing ?? 12) / unit)
   const minTravel = pitch * 1.5
   const runs = []
   for (const [r, c] of descentSeeds(terrain, o.spacing, occ)) {
@@ -553,7 +553,7 @@ export function buildAir(terrain, p, o) {
  * about which way down is best.
  */
 export function buildRaceLine(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev } = terrain
   const { elevMinCut, elevMaxCut } = p
   const fan = Math.max(2, Math.round(o.fan ?? 11))
   const spread = ((o.spreadDeg ?? 120) * Math.PI) / 180
@@ -565,7 +565,7 @@ export function buildRaceLine(terrain, p, o) {
   for (const [r, c] of descentSeeds(terrain, o.spacing, null)) {
     if (occ[r * cols + c]) continue
     drops.push([r, c])
-    const rad = Math.max(2, Math.round((o.spacing ?? 40) / scl))
+    const rad = Math.max(2, Math.round((o.spacing ?? 40) / unit))
     for (let dr = -rad; dr <= rad; dr++) for (let dc = -rad; dc <= rad; dc++) {
       const rr = r + dr, cc = c + dc
       if (rr >= 0 && rr < rows && cc >= 0 && cc < cols) occ[rr * cols + cc] = 1

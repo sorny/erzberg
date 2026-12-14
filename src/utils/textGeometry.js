@@ -135,6 +135,88 @@ function strokeGlyphPolylines(ch, font) {
   })
 }
 
+/**
+ * A glyph outline of absolute `M`, `L` and `Q` commands, as one run of points
+ * per contour, in font units with y down. Null for any other command.
+ *
+ * This is all `build-font.js` writes, and reading it here is about a thousand
+ * times faster than sampling the path in the DOM: Chrome's `getPointAtLength`
+ * walks the path from its start on every call, so a glyph cost up to 90 ms,
+ * and the first contour labels on a plate froze the page for 1.4 s. A curve
+ * is cut into pieces no longer than `step`, the same spacing the DOM sampling
+ * used, so the simplifier sees the same density.
+ */
+export function outlineRuns(d, step) {
+  if (/[^MLQ0-9eE.,+\-\s]/.test(d)) return null
+  const tokens = d.match(/[MLQ]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g) ?? []
+  const runs = []
+  let run = null, cmd = null, i = 0, x = 0, y = 0
+  const num = () => Number(tokens[i++])
+  while (i < tokens.length) {
+    if (/[MLQ]/.test(tokens[i])) cmd = tokens[i++]
+    if (cmd !== 'M' && !run) return null
+    if (cmd === 'M') {
+      x = num(); y = num()
+      if (run && run.length >= 6) runs.push(run)
+      run = [x, y]
+      cmd = 'L'   // pairs after an M are lines, as in SVG
+    } else if (cmd === 'L') {
+      x = num(); y = num()
+      run.push(x, y)
+    } else if (cmd === 'Q') {
+      const cx = num(), cy = num(), ex = num(), ey = num()
+      const k = Math.max(1, Math.ceil((Math.hypot(cx - x, cy - y) + Math.hypot(ex - cx, ey - cy)) / step))
+      for (let j = 1; j <= k; j++) {
+        const t = j / k, u = 1 - t
+        run.push(u * u * x + 2 * u * t * cx + t * t * ex, u * u * y + 2 * u * t * cy + t * t * ey)
+      }
+      x = ex; y = ey
+    } else return null
+  }
+  if (run && run.length >= 6) runs.push(run)
+  return runs.every((r) => r.every(Number.isFinite)) ? runs : null
+}
+
+/** The DOM sampling, for an outline `outlineRuns` cannot read. */
+function sampledRuns(d, upm) {
+  const host = document.createElement('div')
+  host.setAttribute('aria-hidden', 'true')
+  host.style.cssText = 'position:absolute;left:-99999px;top:0;width:1px;height:1px;overflow:hidden'
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  // Sized in its own units so `getCTM` is the identity and the numbers coming
+  // back are font units — the same trick `flattenSvg` plays for the same reason.
+  svg.setAttribute('viewBox', `0 ${-upm} ${upm} ${upm * 2}`)
+  svg.setAttribute('width', String(upm))
+  svg.setAttribute('height', String(upm * 2))
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('d', d)
+  svg.appendChild(path)
+  host.appendChild(svg)
+  document.body.appendChild(host)
+  try {
+    const total = path.getTotalLength()
+    const step = (upm / SAMPLES_PER_EM)
+    const n = Math.max(1, Math.ceil(total / step))
+    const breakDist = step * BREAK_FACTOR
+    const runs = []
+    let run = []
+    let px = null, py = null
+    for (let i = 0; i <= n; i++) {
+      const pt = path.getPointAtLength((i / n) * total)
+      if (px !== null && Math.hypot(pt.x - px, pt.y - py) > breakDist) {
+        if (run.length >= 6) runs.push(run)
+        run = []
+      }
+      run.push(pt.x, pt.y)
+      px = pt.x; py = pt.y
+    }
+    if (run.length >= 6) runs.push(run)
+    return runs
+  } finally {
+    host.remove()
+  }
+}
+
 function glyphPolylines(ch, font) {
   // Keyed by face as well as by character: an italic 'a' is not a slanted
   // roman one, it is a different drawing.
@@ -152,41 +234,9 @@ function glyphPolylines(ch, font) {
   if (!d) { glyphCache.set(cacheKey, []); return [] }
 
   const upm = font.unitsPerEm
-  const host = document.createElement('div')
-  host.setAttribute('aria-hidden', 'true')
-  host.style.cssText = 'position:absolute;left:-99999px;top:0;width:1px;height:1px;overflow:hidden'
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  // Sized in its own units so `getCTM` is the identity and the numbers coming
-  // back are font units — the same trick `flattenSvg` plays for the same reason.
-  svg.setAttribute('viewBox', `0 ${-upm} ${upm} ${upm * 2}`)
-  svg.setAttribute('width', String(upm))
-  svg.setAttribute('height', String(upm * 2))
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path.setAttribute('d', d)
-  svg.appendChild(path)
-  host.appendChild(svg)
-  document.body.appendChild(host)
-
   const out = []
   try {
-    const total = path.getTotalLength()
-    const step = (upm / SAMPLES_PER_EM)
-    const n = Math.max(1, Math.ceil(total / step))
-    const breakDist = step * BREAK_FACTOR
-
-    const runs = []
-    let run = []
-    let px = null, py = null
-    for (let i = 0; i <= n; i++) {
-      const pt = path.getPointAtLength((i / n) * total)
-      if (px !== null && Math.hypot(pt.x - px, pt.y - py) > breakDist) {
-        if (run.length >= 6) runs.push(run)
-        run = []
-      }
-      run.push(pt.x, pt.y)
-      px = pt.x; py = pt.y
-    }
-    if (run.length >= 6) runs.push(run)
+    const runs = outlineRuns(d, upm / SAMPLES_PER_EM) ?? sampledRuns(d, upm)
 
     const eps = upm * SIMPLIFY_EM
     for (const pts of runs) {
@@ -202,8 +252,6 @@ function glyphPolylines(ch, font) {
     }
   } catch (err) {
     console.error('[text] could not flatten glyph', ch, err)
-  } finally {
-    host.remove()
   }
 
   glyphCache.set(cacheKey, out)

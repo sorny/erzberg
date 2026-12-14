@@ -52,13 +52,26 @@ function contourFontKey(style) {
  * Builds the `Contours-Labels` layer, or null when there is nothing to letter.
  */
 function buildContourLabelLayer(anchors, size, font, elevMin, elevMax, blackPoint, whitePoint) {
-  const positions = []
   const textRuns = font.stroke ? null : []
 
-  for (const a of anchors) {
-    const text = levelLabel(a, elevMin, elevMax, blackPoint, whitePoint)
+  // Counted first and written into one typed array: a plain array grown by
+  // push to millions of numbers took 165 ms on a plate with dense labels.
+  const labels = new Array(anchors.length)
+  let segs = 0
+  for (let k = 0; k < anchors.length; k++) {
+    const text = levelLabel(anchors[k], elevMin, elevMax, blackPoint, whitePoint)
     const built = textPolylines(text, font)
-    if (!built) continue
+    labels[k] = built && { text, built }
+    if (built) for (const poly of built.polylines) segs += Math.max(0, (poly.length >> 1) - 1)
+  }
+  if (!segs) return null
+  const positions = new Float32Array(segs * 6)
+  let w = 0
+
+  for (let k = 0; k < anchors.length; k++) {
+    if (!labels[k]) continue
+    const a = anchors[k]
+    const { text, built } = labels[k]
 
     // The label lies flat in the ground plane at its contour's own height, so
     // the em box is two directions in XZ rather than a camera-facing basis:
@@ -78,10 +91,8 @@ function buildContourLabelLayer(anchors, size, font, elevMin, elevMax, blackPoin
       for (let i = 0; i + 3 < poly.length; i += 2) {
         const u0 = poly[i] * size,     v0 = poly[i + 1] * size
         const u1 = poly[i + 2] * size, v1 = poly[i + 3] * size
-        positions.push(
-          ox + dx * u0 + ux * v0, a.y, oz + dz * u0 + uz * v0,
-          ox + dx * u1 + ux * v1, a.y, oz + dz * u1 + uz * v1,
-        )
+        positions[w++] = ox + dx * u0 + ux * v0; positions[w++] = a.y; positions[w++] = oz + dz * u0 + uz * v0
+        positions[w++] = ox + dx * u1 + ux * v1; positions[w++] = a.y; positions[w++] = oz + dz * u1 + uz * v1
       }
     }
 
@@ -99,10 +110,9 @@ function buildContourLabelLayer(anchors, size, font, elevMin, elevMax, blackPoin
     }
   }
 
-  if (!positions.length) return null
   return {
     id: 'Contours-Labels',
-    positions: new Float32Array(positions),
+    positions,
     colors: null,
     curtains: null,
     lids: null,
@@ -122,7 +132,7 @@ function buildContourLabelLayer(anchors, size, font, elevMin, elevMax, blackPoin
  * font is a missing label, not a broken scene.
  */
 export function useContourLabels(lineGeo, style, geoTiffElevMin, geoTiffElevMax,
-                                 blackPoint = 0, whitePoint = 255) {
+                                 blackPoint = 0, whitePoint = 255, plateScale = 1) {
   /*
    * One view per Contours that can carry labels: the mode itself, and each
    * mode copy with its values over the style (see utils/modeCopies.js). Each
@@ -139,7 +149,8 @@ export function useContourLabels(lineGeo, style, geoTiffElevMin, geoTiffElevMax,
     ...(style?.modeCopies ?? []).filter((c) => c.mode === 'Contours')
       .map((c) => ({ suffix: `@${c.uid}`, st: { ...style, ...c.values } }))]
   const wants = views.filter((v) => v.st?.labelContours)
-    .map((v) => ({ suffix: v.suffix, fontKey: contourFontKey(v.st), size: v.st.labelSizeContours ?? 9 }))
+    // In plate pixels, as the worker reserved the room: `unit` in terrain.js.
+    .map((v) => ({ suffix: v.suffix, fontKey: contourFontKey(v.st), size: (v.st.labelSizeContours ?? 9) * plateScale }))
   const sig = wants.length ? JSON.stringify(wants) : ''
   const [fonts, setFonts] = useState({})
 

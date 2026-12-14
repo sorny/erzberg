@@ -72,6 +72,13 @@ function reversed(pts) {
  * quadratic: a ring at Chebyshev distance k cannot hold anything closer than
  * (k−1)·cell, so once the best found beats that, no further ring can improve it.
  *
+ * A drawn stroke leaves the grid, and when only a quarter of the ends remain,
+ * the grid is built again, coarser, for what is left. Without both, the last
+ * strokes of a large layer searched wide rings of cells that held only drawn
+ * ends: 36 ms in one call on the default plate, with no chance to yield.
+ * Of two ends at the same distance, the lower stroke number wins, so the
+ * order does not depend on how the grid is cut.
+ *
  * Starts at the top-left of the drawing's own bounds, which is where a plotter
  * homes, so the first pen-up is short as well as every one after it.
  *
@@ -87,7 +94,7 @@ export function orderRuns(runs, start = null) {
   const n = runs?.length ?? 0
   if (n === 0 || (n < 3 && !start)) return runs
 
-  // Endpoint table: run r has head at 4r and tail at 4r+2.
+  // Endpoint table: run r has head at 4r and tail at 4r+2. Endpoint id e = 2r + end.
   const ends = new Float64Array(4 * n)
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (let r = 0; r < n; r++) {
@@ -102,59 +109,82 @@ export function orderRuns(runs, start = null) {
     if (by < minY) minY = by; if (by > maxY) maxY = by
   }
   if (!Number.isFinite(minX) || !Number.isFinite(minY)) return runs
-
   const w = Math.max(1e-9, maxX - minX), h = Math.max(1e-9, maxY - minY)
-  // One endpoint per cell on average. Fewer cells means longer scans per ring;
-  // many more means many empty rings before the first candidate.
-  const cell = Math.max(1e-9, Math.sqrt((w * h) / n))
-  const cols = Math.max(1, Math.min(4096, Math.ceil(w / cell) + 1))
-  const rows = Math.max(1, Math.min(4096, Math.ceil(h / cell) + 1))
-  const cw = w / cols, ch = h / rows
-  const colOf = (x) => Math.max(0, Math.min(cols - 1, Math.floor((x - minX) / cw)))
-  const rowOf = (y) => Math.max(0, Math.min(rows - 1, Math.floor((y - minY) / ch)))
-
-  // Buckets as one flat array of endpoint ids (id = 2r + end), CSR-style: count,
-  // prefix-sum, fill. Avoids n Map lookups and n small arrays.
-  const counts = new Int32Array(cols * rows + 1)
-  const cellOfEnd = new Int32Array(2 * n)
-  for (let e = 0; e < 2 * n; e++) {
-    const c = colOf(ends[2 * e]) + cols * rowOf(ends[2 * e + 1])
-    cellOfEnd[e] = c
-    counts[c + 1]++
-  }
-  for (let i = 0; i < cols * rows; i++) counts[i + 1] += counts[i]
-  const starts = counts.slice()
-  const items = new Int32Array(2 * n)
-  const cursor = counts.slice(0, cols * rows)
-  for (let e = 0; e < 2 * n; e++) items[cursor[cellOfEnd[e]]++] = e
 
   const used = new Uint8Array(n)
+  // Grid over the live ends, CSR-style: cell c holds items[first[c] .. first[c] + live[c]).
+  // A drawn end is swapped to the back of its cell, so a scan never meets it.
+  let cols, rows, cw, ch, first, live, items, posOf, cellOf, built
+  const build = (remaining) => {
+    // One endpoint per cell on average. Fewer cells means longer scans per ring;
+    // many more means many empty rings before the first candidate.
+    const cell = Math.max(1e-9, Math.sqrt((w * h) / remaining))
+    cols = Math.max(1, Math.min(4096, Math.ceil(w / cell) + 1))
+    rows = Math.max(1, Math.min(4096, Math.ceil(h / cell) + 1))
+    cw = w / cols; ch = h / rows
+    const cells = cols * rows
+    first = new Int32Array(cells + 1)
+    live = new Int32Array(cells)
+    items = new Int32Array(remaining)
+    posOf = posOf ?? new Int32Array(2 * n)
+    cellOf = cellOf ?? new Int32Array(2 * n)
+    for (let e = 0; e < 2 * n; e++) {
+      if (used[e >> 1]) continue
+      const c = colOf(ends[2 * e]) + cols * rowOf(ends[2 * e + 1])
+      cellOf[e] = c
+      live[c]++
+    }
+    for (let c = 0; c < cells; c++) first[c + 1] = first[c] + live[c]
+    const fill = first.slice(0, cells)
+    for (let e = 0; e < 2 * n; e++) {
+      if (used[e >> 1]) continue
+      const i = fill[cellOf[e]]++
+      items[i] = e
+      posOf[e] = i
+    }
+    built = remaining
+  }
+  const colOf = (x) => Math.max(0, Math.min(cols - 1, Math.floor((x - minX) / cw)))
+  const rowOf = (y) => Math.max(0, Math.min(rows - 1, Math.floor((y - minY) / ch)))
+  const drop = (e) => {
+    const c = cellOf[e], i = posOf[e], j = first[c] + live[c] - 1
+    const other = items[j]
+    items[i] = other; posOf[other] = i
+    items[j] = e; posOf[e] = j
+    live[c]--
+  }
+  build(2 * n)
+
   const out = new Array(n)
   // Home position: where the pen is, else the corner of the drawing, where the
   // carriage starts.
   let px = start ? start.x : minX, py = start ? start.y : minY
-  const maxRing = Math.max(cols, rows)
 
   for (let k = 0; k < n; k++) {
+    const remaining = 2 * (n - k)
+    if (remaining * 4 < built && remaining >= 64) build(remaining)
     const pc = colOf(px), pr = rowOf(py)
+    const maxRing = Math.max(cols, rows)
+    const step = Math.min(cw, ch)
     let bestId = -1, bestD = Infinity
     for (let ring = 0; ring <= maxRing; ring++) {
       // Nothing in this ring or beyond can beat a candidate already closer than
       // the ring's own inner edge.
-      if (bestId >= 0 && (ring - 1) * Math.min(cw, ch) > bestD) break
+      if (bestId >= 0 && (ring - 1) * step > bestD) break
       const c0 = pc - ring, c1 = pc + ring, r0 = pr - ring, r1 = pr + ring
-      for (let r = Math.max(0, r0); r <= Math.min(rows - 1, r1); r++) {
-        // Only the ring's own boundary — the interior was scanned already.
-        const onEdgeRow = (r === r0 || r === r1)
-        for (let c = Math.max(0, c0); c <= Math.min(cols - 1, c1); c++) {
-          if (!onEdgeRow && c !== c0 && c !== c1) continue
+      const rLo = Math.max(0, r0), rHi = Math.min(rows - 1, r1)
+      const cLo = Math.max(0, c0), cHi = Math.min(cols - 1, c1)
+      for (let r = rLo; r <= rHi; r++) {
+        // Only the ring's own boundary: the interior was scanned already.
+        const edgeRow = r === r0 || r === r1
+        const dc = edgeRow ? 1 : c1 - c0
+        for (let c = edgeRow ? cLo : c0; c <= cHi; c += dc || 1) {
+          if (c < 0) continue
           const cellIdx = c + cols * r
-          for (let i = starts[cellIdx]; i < starts[cellIdx + 1]; i++) {
+          for (let i = first[cellIdx], end = i + live[cellIdx]; i < end; i++) {
             const id = items[i]
-            const run = id >> 1
-            if (used[run]) continue
             const d = Math.hypot(ends[2 * id] - px, ends[2 * id + 1] - py)
-            if (d < bestD) { bestD = d; bestId = id }
+            if (d < bestD || (d === bestD && id < bestId)) { bestD = d; bestId = id }
           }
         }
       }
@@ -169,6 +199,7 @@ export function orderRuns(runs, start = null) {
     const run = bestId >> 1
     const backwards = (bestId & 1) === 1
     used[run] = 1
+    drop(2 * run); drop(2 * run + 1)
     out[k] = backwards ? { ...runs[run], pts: reversed(runs[run].pts) } : runs[run]
     px = ends[4 * run + (backwards ? 0 : 2)]
     py = ends[4 * run + (backwards ? 1 : 3)]

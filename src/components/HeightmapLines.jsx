@@ -3,6 +3,7 @@
  */
 import { useMemo, useEffect, useLayoutEffect } from 'react'
 import * as THREE from 'three'
+import { sphereOfPositions } from '../utils/lineBounds'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
@@ -282,6 +283,20 @@ function applyDash(material, d) {
   }
 }
 
+/*
+ * sRGB to linear light, per vertex, in the line shader.
+ *
+ * Vertex colours reach the shader as linear light, and the output pass encodes
+ * to sRGB. The builders write sRGB, the picked hex divided by 255, so the
+ * colours must be decoded once. That ran on the main thread over every float
+ * of every layer (157 ms on a plate with 1 m contours); here it is a few
+ * instructions per vertex. Same curve, so the same colour on screen.
+ */
+const SRGB_TO_LINEAR_GLSL = `vec3 inkSrgbToLinear( vec3 c ) {
+	return mix( c / 12.92, pow( max( ( c + 0.055 ) / 1.055, 0.0 ), vec3( 2.4 ) ), step( vec3( 0.04045 ), c ) );
+}
+`
+
 function patchStrokeDepth(material, lift, push) {
   material.userData.uDashDots = { value: 0 }
   material.userData.uDotSize = { value: 0 }
@@ -308,7 +323,10 @@ function patchStrokeDepth(material, lift, push) {
 					if ( dashOutside( vLineDistance + dashOffset ) > 0.0 ) discard;
 				}`)
     shader.vertexShader = shader.vertexShader
-      .replace('void main() {', 'uniform float uStrokeLift;\nuniform float uDepthPush;\nuniform float uPenCaps;\n#ifdef USE_DASH\nvarying float vPxPerDist;\n#endif\nvoid main() {')
+      .replace('void main() {', 'uniform float uStrokeLift;\nuniform float uDepthPush;\nuniform float uPenCaps;\n#ifdef USE_DASH\nvarying float vPxPerDist;\n#endif\n' + SRGB_TO_LINEAR_GLSL + 'void main() {')
+      // Vertex colours arrive as sRGB, as the builders write them: see SRGB_TO_LINEAR_GLSL.
+      .replace('vColor.xyz = ( position.y < 0.5 ) ? instanceColorStart : instanceColorEnd;',
+        'vColor.xyz = inkSrgbToLinear( ( position.y < 0.5 ) ? instanceColorStart : instanceColorEnd );')
       .replace(`dir.x *= aspect;
 			dir = normalize( dir );`, `dir.x *= aspect;
 			#ifdef USE_DASH
@@ -361,8 +379,8 @@ function LineLayer({ layer, weight, dotWeight = weight, dotStep, opacity, dash, 
   ), [chains, srcPositions, srcColors, layer.featureOfSegment, dotWeight, dotStep])
   const positions = dots ? dots.positions : srcPositions
   const colors = dots ? dots.colors : srcColors
-  // Converted once per geometry.
-  const shownColors = useMemo(() => (colors ? srgbToLinear(colors) : colors), [colors])
+  // Still sRGB: the line shader decodes them (SRGB_TO_LINEAR_GLSL).
+  const shownColors = colors
   const featureOfSegment = dots ? dots.features : layer.featureOfSegment
   /*
    * A layer that lives inside the ground (Pillars' columns, Stems' stems) is
@@ -430,18 +448,16 @@ function LineLayer({ layer, weight, dotWeight = weight, dotStep, opacity, dash, 
   const geometry = useMemo(() => {
     if (!positions || positions.length === 0) return null
     const geo = new LineSegmentsGeometry()
-    if (sphere) {
-      // setPositions, minus the box and sphere it computes over every vertex on
-      // the main thread: the worker measured the sphere already, and a raycast
-      // computes the box lazily if it ever needs one.
-      const buf = new THREE.InstancedInterleavedBuffer(positions, 6, 1)
-      geo.setAttribute('instanceStart', new THREE.InterleavedBufferAttribute(buf, 3, 0))
-      geo.setAttribute('instanceEnd', new THREE.InterleavedBufferAttribute(buf, 3, 3))
-      geo.instanceCount = geo.attributes.instanceStart.count
-      geo.boundingSphere = toSphere(sphere)
-    } else {
-      geo.setPositions(positions)
-    }
+    // setPositions, minus the box and sphere it computes over every vertex
+    // through attribute accessors: the worker measured the sphere already, a
+    // layer built here is measured in one pass over its array, and a raycast
+    // computes the box lazily if it ever needs one.
+    const flatPositions = positions instanceof Float32Array ? positions : new Float32Array(positions)
+    const buf = new THREE.InstancedInterleavedBuffer(flatPositions, 6, 1)
+    geo.setAttribute('instanceStart', new THREE.InterleavedBufferAttribute(buf, 3, 0))
+    geo.setAttribute('instanceEnd', new THREE.InterleavedBufferAttribute(buf, 3, 3))
+    geo.instanceCount = geo.attributes.instanceStart.count
+    geo.boundingSphere = toSphere(sphere ?? sphereOfPositions(flatPositions))
     if (shownColors && shownColors.length === positions.length) {
       geo.setColors(shownColors)
     }

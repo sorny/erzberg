@@ -113,7 +113,7 @@ const TREE_STYLES = {
 /**
  * Forest symbols as an alpine map draws them, up to a tree line.
  *
- * Sites sit on a jittered grid, `spacing` raster pixels apart. Below
+ * Sites sit on a jittered grid, `spacing` plate pixels apart. Below
  * `broadleaf` (a share of the height range) a site takes a broadleaf, a lobed
  * crown on a forked trunk, and above it a conifer of tiered boughs. The two mix
  * over a band a tenth of the range wide. Above `treeline` there are none, and
@@ -139,7 +139,7 @@ const TREE_STYLES = {
  * as a contour in `lineColor` and dotted by its style.
  */
 export function buildTreeLine(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const range = heightRange(grid, gridMask)
   if (!range) return null
@@ -149,7 +149,7 @@ export function buildTreeLine(terrain, p, o) {
   const broad = lo + clamp01(o.broadleaf, 0.4) * (hi - lo)
   const steep = Math.max(5, Math.min(89, o.steep ?? 40))
   const slope = slopeDegrees(terrain, groundMetres(terrain, p, o.cellMetres, o.relief).ground())
-  const P = Math.max(1, (o.spacing ?? 6) / scl)
+  const P = Math.max(1, (o.spacing ?? 6) / unit)
   const S = P * 0.42 * Math.max(0.2, o.size ?? 1)
   const clump = clamp01(o.clumping, 0.35), krumm = clamp01(o.krummholz, 0.6), shade = o.shade ?? true
   const upright = o.stance === 'upright', follow = o.follow ?? 'bearing'
@@ -250,7 +250,7 @@ export function buildTreeLine(terrain, p, o) {
  * The summits as a star chart.
  *
  * A summit is a cell of the blurred ground that is the highest within
- * `spacing` raster pixels and stands at least 2% of the height range above
+ * `spacing` plate pixels and stands at least 2% of the height range above
  * the lowest point there, so a flat plain is no field of summits. The `count` highest stand as stars, each a cross of
  * four long and four short rays round a small ring, larger the higher it
  * stands. `mark` 'dot' draws a dot instead, as rings packed to the centre, and
@@ -259,13 +259,13 @@ export function buildTreeLine(terrain, p, o) {
  * which never closes a loop, so it reads as the lines of a constellation.
  */
 export function buildConstellation(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const range = heightRange(grid, gridMask)
   if (!range) return null
   const [lo, hi] = range
   const B = boxBlur(grid, cols, rows, 2, sMask)
-  const win = Math.max(2, Math.round((o.spacing ?? 30) / scl))
+  const win = Math.max(2, Math.round((o.spacing ?? 30) / unit))
   const count = Math.max(1, Math.min(300, Math.round(o.count ?? 30)))
 
   // Local highs of the 3 × 3 first, then each against its whole window.
@@ -398,7 +398,7 @@ function levelChains(field, rows, cols, level) {
  * warm fronts, with semicircles, the upper two fifths cold fronts, with
  * triangles, and a level in the middle fifth a stationary front, its triangles
  * and semicircles taking turns on opposite sides of the line, as a weather map
- * draws one. A symbol stands every `spacing` raster pixels along its line and
+ * draws one. A symbol stands every `spacing` plate pixels along its line and
  * points uphill, so the teeth all lean the way the ground rises.
  *
  * Three pens: the lines in the mode's ink (`Fronts-Lines`), the warm symbols in
@@ -406,7 +406,7 @@ function levelChains(field, rows, cols, level) {
  * a smaller copy inside it, which reads as a solid mark from a little way off.
  */
 export function buildFronts(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const range = heightRange(grid, gridMask)
   if (!range) return null
@@ -416,7 +416,7 @@ export function buildFronts(terrain, p, o) {
   const field = new Float32Array(grid.length)
   for (let i = 0; i < grid.length; i++) field[i] = gridMask[i] ? B[i] : -1
   const nL = Math.max(1, Math.min(30, Math.round(o.levels ?? 5)))
-  const P = Math.max(2, (o.spacing ?? 24) / scl)
+  const P = Math.max(2, (o.spacing ?? 24) / unit)
   const S = P * 0.22 * Math.max(0.2, o.size ?? 1)
   const at = (c, r) => sampleBilinear(B, sMask, rows, cols, Math.max(0, Math.min(rows - 1, r)), Math.max(0, Math.min(cols - 1, c)))
 
@@ -475,19 +475,19 @@ export function buildFronts(terrain, p, o) {
 // ─── Tally ───────────────────────────────────────────────────────────────────
 
 /**
- * The height counted in tally marks, one cell of `cell` raster pixels each.
+ * The height counted in tally marks, one cell of `cell` plate pixels each.
  *
  * A cell counts its height as a share of the range, times `max`: four upright
  * strokes and a slash make each gate of five, two gates to a row. `jitter`
  * moves each stroke a little, so the count looks kept by hand.
  */
 export function buildTally(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const range = heightRange(grid, gridMask)
   if (!range) return null
   const [lo, hi] = range
-  const C = Math.max(3, (o.cell ?? 24) / scl)
+  const C = Math.max(3, (o.cell ?? 24) / unit)
   const maxN = Math.max(1, Math.min(40, Math.round(o.max ?? 10)))
   const jitter = Math.max(0, o.jitter ?? 0.3)
   const gates = Math.ceil(maxN / 5), gRows = Math.ceil(gates / 2)
@@ -529,12 +529,12 @@ export function buildTally(terrain, p, o) {
  * base, plus a little for height, plus `lift` times that. Behind a ridge the
  * air has already dropped its water: the rain falls by `shadow` times how far
  * the highest ground upwind stands above the point, as a share of the height
- * range. Streak sites sit on a jittered grid `spacing` raster pixels apart and
+ * range. Streak sites sit on a jittered grid `spacing` plate pixels apart and
  * each keeps its streak with a chance equal to the rain. A streak is `length`
- * raster pixels long and runs downwind, the way rain falls in a wind.
+ * plate pixels long and runs downwind, the way rain falls in a wind.
  */
 export function buildRain(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const range = heightRange(grid, gridMask)
   if (!range) return null
@@ -554,7 +554,7 @@ export function buildRain(terrain, p, o) {
   const p95 = rises[Math.floor(rises.length * 0.95)] || 1e-6
   const lift = Math.max(0, o.lift ?? 1), shadow = Math.max(0, o.shadow ?? 0.6)
   const reach = Math.max(rows, cols) * 0.15
-  const P = Math.max(0.5, (o.spacing ?? 3) / scl), L = Math.max(0.5, (o.length ?? 6) / scl)
+  const P = Math.max(0.5, (o.spacing ?? 3) / unit), L = Math.max(0.5, (o.length ?? 6) / unit)
   const rng = mulberry32(Math.round(o.seed ?? 1))
   const ink = writer()
   let streaks = 0
@@ -563,14 +563,23 @@ export function buildRain(terrain, p, o) {
       const c = cf + (rng() - 0.5) * P, r = rf + (rng() - 0.5) * P, keep = rng()
       if (c < 0 || r < 0 || c > cols - 1 || r > rows - 1 || !gridMask[Math.round(r) * cols + Math.round(c)]) continue
       const here = at(c, r)
+      const rise = (at(c + wx, r + wy) - at(c - wx, r - wy)) / p95
+      // The rain before the rain shadow. The shadow only takes rain away, so a
+      // streak that fails without it fails with it: most sites stop here,
+      // before the walk upwind. The walk stops as soon as the shadow is deep
+      // enough to fail the streak. Same streaks, a fraction of the samples.
+      const wet = 0.06 + 0.2 * (here - lo) / (hi - lo) + 0.9 * lift * Math.max(0, rise)
+      if (keep >= wet) continue
+      // Written as the old one expression, so every streak decides to the bit as before.
+      const dry = (u) => wet - shadow * 4 * u / (hi - lo)
       let up = 0
       for (let s = 2; s <= reach; s += 2) {
         const uc = c - wx * s, ur = r - wy * s
         if (uc < 0 || ur < 0 || uc > cols - 1 || ur > rows - 1) break
         up = Math.max(up, at(uc, ur) - here)
+        if (keep >= dry(up)) break
       }
-      const rise = (at(c + wx, r + wy) - at(c - wx, r - wy)) / p95
-      const rain = 0.06 + 0.2 * (here - lo) / (hi - lo) + 0.9 * lift * Math.max(0, rise) - shadow * 4 * up / (hi - lo)
+      const rain = dry(up)
       if (keep >= rain) continue
       drapeEdge(ink, terrain, p, sMask, c, r, c + wx * L, r + wy * L, Math.atan2(wy, wx))
       streaks++

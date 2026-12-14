@@ -138,8 +138,8 @@ function datumOf(terrain, p, step, kind) {
  * short strokes along the axes, which read as a dot from any side.
  */
 export function buildStems(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH } = terrain
-  const step = Math.max(1, Math.round((o.spacing ?? 6) / scl))
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH } = terrain
+  const step = Math.max(1, Math.round((o.spacing ?? 6) / unit))
   const datum = datumOf(terrain, p, step, o.datum ?? 'mean')
   const t = Math.max(0.1, o.tipSize ?? 1.5) / 2
   const stem = { positions: new F32List(), colors: new F32List() }
@@ -181,8 +181,8 @@ export function buildStems(terrain, p, o) {
  * a fur on the ground.
  */
 export function buildHair(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH } = terrain
-  const step = Math.max(1, Math.round((o.spacing ?? 3) / scl))
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH } = terrain
+  const step = Math.max(1, Math.round((o.spacing ?? 3) / unit))
   const len = Math.max(0.1, o.length ?? 6)
   const segs = Math.max(2, Math.min(16, Math.round(o.segments ?? 6)))
   const dy = len / segs, side = (o.jitter ?? 0.6) * dy
@@ -301,11 +301,11 @@ function limiter(top) {
  * hypsometric tint, or null where the line has no relief.
  */
 export function waveformProfile(terrain, o) {
-  const { grid, gridMask, rows, cols, scl, hasNoData } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, hasNoData } = terrain
   const line = waveformLine(terrain, o)
   if (!line) return null
   const { c0, r0, dc, dr, t0, t1 } = line
-  const step = Math.max(scl, o.spacing ?? 1.5) / scl
+  const step = Math.max(unit, o.spacing ?? 1.5) / unit
   const n = Math.max(2, Math.floor((t1 - t0) / step + 1e-9) + 1)
   const sMask = hasNoData ? gridMask : null
   const h = new Float32Array(n), ok = new Uint8Array(n)
@@ -415,12 +415,12 @@ export function buildWaveform(terrain, p, o) {
  * band across the traces and a channel as a light one, or the reverse.
  */
 export function buildWiggle(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const F = lineFamily(terrain, o.spacing ?? 10, 0, o.angle ?? 90, false)
   const { dx, dz, nx, nz, t0, t1, theta } = F
-  const pitch = F.linePos.length > 1 ? Math.abs(F.linePos[1] - F.linePos[0]) : Math.max(1, (o.spacing ?? 10) / scl)
-  const mean = boxBlur(grid, cols, rows, Math.max(2, Math.round((o.detrend ?? 16) / scl)), sMask)
+  const pitch = F.linePos.length > 1 ? Math.abs(F.linePos[1] - F.linePos[0]) : Math.max(1, (o.spacing ?? 10) / unit)
+  const mean = boxBlur(grid, cols, rows, Math.max(2, Math.round((o.detrend ?? 16) / unit)), sMask)
   // Read one cell smooth: a trace is a signal, and raw sensor grain makes it a saw.
   const smooth = boxBlur(grid, cols, rows, 1, sMask)
   // The swing that counts as large: the 95th percentile of the relief.
@@ -433,7 +433,7 @@ export function buildWiggle(terrain, p, o) {
   const amp = (o.gain ?? 1) * pitch * 0.5 / ref
   const limit = Math.max(0.1, o.clip ?? 1.5) * pitch
   const lobes = o.lobes ?? 'positive'
-  const every = Math.max(1, Math.round((o.pitch ?? 2) / scl))
+  const every = Math.max(1, Math.round((o.pitch ?? 2) / unit))
   const trace = { positions: new F32List(), colors: new F32List() }
   const fill = { positions: new F32List(), colors: new F32List() }
   const inside = (c, r) => c >= 0 && c <= cols - 1 && r >= 0 && r <= rows - 1
@@ -529,15 +529,15 @@ export function depthIntervals(us, ds, q) {
  * 'comb' with strokes across it; or 'none'. `outline` draws its edge.
  * `stagger` moves every second row half a cell along, as bricks are laid.
  *
- * All lengths are in raster pixels. Strokes and areas are draped on the ground.
+ * All lengths are in plate pixels. Strokes and areas are draped on the ground.
  */
 export function buildLouvres(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, gridSlopes, maxSlope } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, gridSlopes, maxSlope } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
-  const pitch = Math.max(0.5, (o.pitch ?? 18) / scl)
-  const cellW = Math.max(0.5, (o.cell ?? 24) / scl)
-  const gap = Math.min(cellW * 0.9, Math.max(0, (o.gap ?? 1) / scl))
-  const fp = Math.max(0.25, (o.fillPitch ?? 1.5) / scl)
+  const pitch = Math.max(0.5, (o.pitch ?? 18) / unit)
+  const cellW = Math.max(0.5, (o.cell ?? 24) / unit)
+  const gap = Math.min(cellW * 0.9, Math.max(0, (o.gap ?? 1) / unit))
+  const fp = Math.max(0.25, (o.fillPitch ?? 1.5) / unit)
   const maxDepth = Math.max(0.02, Math.min(1, o.depth ?? 0.75)) * pitch
   const floor = Math.max(0, Math.min(0.99, o.floor ?? 0.15))
   const steps = Math.max(0, Math.round(o.steps ?? 0))
@@ -546,7 +546,7 @@ export function buildLouvres(terrain, p, o) {
   if (!grid.length) return null
 
   let field = pointDensity(terrain, p, o.source ?? 'elevation', o.gamma ?? 1, o.azimuth ?? 315)
-  const blur = Math.round((o.blur ?? 2) / scl)
+  const blur = Math.round((o.blur ?? 2) / unit)
   if (blur > 0) field = boxBlur(field, cols, rows, blur, sMask)
 
   const theta = ((o.angle ?? 0) * Math.PI) / 180

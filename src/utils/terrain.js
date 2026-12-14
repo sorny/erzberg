@@ -2,6 +2,8 @@
  * Terrain data extraction and processing.
  */
 
+import { autoResolution } from './gridStride'
+
 /**
  * Y value parked on surface vertices with no data.
  *
@@ -305,6 +307,13 @@ export function buildTerrain(rawPixels, nodataMask, imageWidth, imageHeight, p, 
 
   return {
     grid, gridMask, rows, cols, scl,
+    // The cells per user length. Mark spacings and sizes are set in plate
+    // pixels: raster pixels on a raster up to 1024 px, and on a larger one
+    // `autoResolution` raster pixels each. So a mode draws as many marks on an
+    // 8000 px raster as on the 1024 px plate its preset was made on, and the
+    // Resolution slider still changes only how finely they are drawn.
+    // A builder divides a user length by `unit`, a coordinate by `scl`.
+    unit: p.rasterPixelUnits ? scl : scl / autoResolution(imageWidth, imageHeight),
     // Land cover on the same lattice as `grid`, or null when no plate is
     // loaded. Every path that reads them treats null as "no cover", so the
     // whole feature is absent rather than empty when there is no file.

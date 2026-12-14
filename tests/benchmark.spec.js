@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import path from 'path'
+import { existsSync } from 'node:fs'
 import { openStage, waitForApp } from './helpers.js'
 
 /**
@@ -11,7 +12,12 @@ import { openStage, waitForApp } from './helpers.js'
  *
  * Each phase takes a screenshot to test-results/ so viewport changes are visible.
  */
+// The fixture is gitignored. Without it the spec skips and does not fail,
+// because a missing file is not a regression. See tests/testdata/README.md.
+const FIXTURE = path.join(process.cwd(), 'tests', 'testdata', 'benchmark.tif')
+
 test('performance benchmark', async ({ page }) => {
+  test.skip(!existsSync(FIXTURE), 'tests/testdata/benchmark.tif not present (gitignored), see tests/testdata/README.md')
   test.setTimeout(120000)
   const logs = []
   page.on('console', msg => {
@@ -38,7 +44,7 @@ test('performance benchmark', async ({ page }) => {
   // ─── PHASE 1: GeoTIFF Upload, Parse & Display ─────────────────────────────
   console.log('--- Phase 1: GeoTIFF Upload & Parse ---')
 
-  const filePath = path.join(process.cwd(), 'tests', 'testdata', 'benchmark.tif')
+  const filePath = FIXTURE
   logs.length = 0
 
   const [fileChooser] = await Promise.all([

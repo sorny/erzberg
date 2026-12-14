@@ -47,7 +47,7 @@ export const MODE_ID = new Map(PANEL_MODES.map(([title, enabled]) => [title, ena
  */
 export const SECTION_PARAMS = {
   'Shape': ['resolution', 'elevScale', 'blurRadius', 'gridOffsetX', 'gridOffsetY',
-    'elevMinCut', 'elevMaxCut', 'jitterAmt', 'showRawTerrain'],
+    'elevMinCut', 'elevMaxCut', 'jitterAmt', 'showRawTerrain', 'rasterPixelUnits'],
   'Levels': ['blackPoint', 'whitePoint'],
   'Terrain Style': ['showFill', 'fillColor', 'fillHypsometric', 'fillBanded',
     'fillHypsoInterval', 'fillHypsoWeight', 'fillHypsoMode', 'showMesh', 'meshColor',

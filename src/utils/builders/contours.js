@@ -273,7 +273,7 @@ function placeContourLabels(pts, closed, spacing, gap) {
  */
 export function buildContours(terrain, p, interval, majorInterval, majorOffset, closeRings, smoothing) {
   if (p.tanakaContours) return buildContoursTanaka(terrain, p, interval)
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev } = terrain
   const smooth = Math.max(0, Math.min(4, Math.round(smoothing ?? 0)))
   // Smoothing and ring-closing both need the per-level segments chained into
   // polylines first, so they share the post-scan path.
@@ -293,8 +293,8 @@ export function buildContours(terrain, p, interval, majorInterval, majorOffset, 
   // Room to reserve for the digits, in grid units. The true width belongs to the
   // font and the font lives on the main thread, so this is an estimate from the
   // character count at a generous advance — see `placeContourLabels`.
-  const labelEm = (p.labelSizeContours ?? 9) / scl
-  const labelSpacingGrid = Math.max(labelEm * 4, (p.labelSpacingContours ?? 140) / scl)
+  const labelEm = (p.labelSizeContours ?? 9) / unit
+  const labelSpacingGrid = Math.max(labelEm * 4, (p.labelSpacingContours ?? 140) / unit)
   const labelAnchors = wantLabels ? [] : null
   /*
    * What the label says, and how much room it needs.
@@ -308,7 +308,7 @@ export function buildContours(terrain, p, interval, majorInterval, majorOffset, 
   // Clearance either side of the digits, in world units like Size and Spacing.
   // Explicit rather than the fudge factor it replaces: how much air a label
   // wants is a matter of taste and of pen width, not something to hard-code.
-  const labelPadGrid = Math.max(0, p.labelPadContours ?? 4) / scl
+  const labelPadGrid = Math.max(0, p.labelPadContours ?? 4) / unit
   const labelGapFor = (text) => text.length * 0.62 * labelEm + 2 * labelPadGrid
   /*
    * Half the height of the digits, plus the same clearance the sides get.
@@ -320,9 +320,9 @@ export function buildContours(terrain, p, interval, majorInterval, majorOffset, 
    */
   const labelHalfHeightGrid = 0.36 * labelEm + labelPadGrid
 
-  // Depression ticks: spacing along the ring and length, raster pixels to cells.
-  const tickSpacing = Math.max(1, p.tickSpacingContours ?? 20) / scl
-  const tickLength = Math.max(0.5, p.tickLengthContours ?? 8) / scl
+  // Depression ticks: spacing along the ring and length, plate pixels to cells.
+  const tickSpacing = Math.max(1, p.tickSpacingContours ?? 20) / unit
+  const tickLength = Math.max(0.5, p.tickLengthContours ?? 8) / unit
 
   const majorMod = majorInterval ?? 0
   const offset = majorOffset ?? 1
@@ -335,7 +335,7 @@ export function buildContours(terrain, p, interval, majorInterval, majorOffset, 
   }
 
   /*
-   * How far apart the contours lie at a point, in raster pixels: one interval
+   * How far apart the contours lie at a point, in plate pixels: one interval
    * over the slope there. Read on the heights blurred by two cells, so one
    * steep cell does not cut a line into pieces. Built only when the crowding
    * cut or the auxiliary contours need it.
@@ -664,7 +664,7 @@ function contourGap(terrain, levelStep) {
 
 /**
  * Auxiliary contours: a line half an interval above each contour, drawn only
- * where the contours lie more than `minGap` raster pixels apart.
+ * where the contours lie more than `minGap` plate pixels apart.
  *
  * Swiss and Austrian maps draw these, dashed, on flat ground, where the
  * regular contours leave too wide a gap to read the form. A cell with any
@@ -875,7 +875,7 @@ function edt1(f, n, d, v, z) {
  * height it crosses.
  */
 export function buildSpines(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const n = rows * cols
   const sMask = terrain.hasNoData ? gridMask : null
   const g = (o.radius ?? 2) > 0 ? boxBlur(grid, cols, rows, o.radius ?? 2, sMask) : grid
@@ -883,7 +883,7 @@ export function buildSpines(terrain, p, o) {
   for (let i = 0; i < n; i++) if (gridMask[i]) { if (g[i] < lo) lo = g[i]; if (g[i] > hi) hi = g[i] }
   if (!(hi > lo)) return null
   const levels = Math.max(1, Math.min(200, Math.round(o.levels ?? 16)))
-  const depth = Math.max(1, (o.depth ?? 2) / scl)
+  const depth = Math.max(1, (o.depth ?? 2) / unit)
   const D = new Float32Array(n), sk = new Uint8Array(n)
   const m = Math.max(rows, cols), line = new Float64Array(m), tmp = new Float64Array(m)
   const v = new Int32Array(m), z = new Float64Array(m + 1)

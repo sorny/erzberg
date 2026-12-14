@@ -67,9 +67,9 @@ stays covered even on a clean checkout.
 ## `benchmark.tif` (NOT committed)
 
 `tests/benchmark.spec.js` needs a real GeoTIFF. Git ignores this file, as
-`.gitignore` states, so that spec fails on any clean checkout. This is a missing
-fixture and not a regression. To run the spec, put any GeoTIFF at
-`tests/testdata/benchmark.tif`.
+`.gitignore` states. On a clean checkout the spec skips and does not fail,
+because a missing fixture is not a regression. To run the spec, put any GeoTIFF
+at `tests/testdata/benchmark.tif`.
 
 ## Vector layers
 

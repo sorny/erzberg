@@ -33,7 +33,7 @@ import { F32List, drapeEdge, mulberry32 } from './shared.js'
  * half a step to an old one is dropped, so a vein cannot grow in place.
  */
 export function buildVenation(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, gridSlopes, maxSlope } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, gridSlopes, maxSlope } = terrain
   const n = rows * cols
   const sMask = terrain.hasNoData ? gridMask : null
   const rng = mulberry32(Math.round(o.seed ?? 1))
@@ -64,7 +64,7 @@ export function buildVenation(terrain, p, o) {
     if (rng() < w) { ax[na] = x; ay[na] = y; na++ }
   }
 
-  const D = Math.max(0.75, (o.spacing ?? 3) / scl)
+  const D = Math.max(0.75, (o.spacing ?? 3) / unit)
   const reach = Math.max(6 * D, 2.5 * Math.sqrt((rows * cols) / Math.max(1, na)))
   const kill = 1.5 * D
 
@@ -203,10 +203,10 @@ export function buildVenation(terrain, p, o) {
  * step, and only the limits stop it.
  */
 export function buildCoral(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, gridSlopes, maxSlope } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, gridSlopes, maxSlope } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const rng = mulberry32(Math.round(o.seed ?? 1))
-  const r0 = Math.max(1, (o.spacing ?? 4) / scl)
+  const r0 = Math.max(1, (o.spacing ?? 4) / unit)
 
   let lo = Infinity, hi = -Infinity, top = -1
   for (let i = 0; i < grid.length; i++) {

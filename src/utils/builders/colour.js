@@ -34,9 +34,9 @@ import { BAYER4, F32List, RISO_TAC_OFF, U32List, inElevCut, lambertDarkness, mul
  * empty. The optional outline is a separate concern and stays on the caller.
  */
 function fillCells(terrain, p, spacing, colorFn, regionFn, inkFn) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev } = terrain
   const { elevScale, jitterAmt, elevMinCut, elevMaxCut } = p
-  const step = Math.max(1, Math.round((spacing ?? 2) / scl))
+  const step = Math.max(1, Math.round((spacing ?? 2) / unit))
   const half = step * scl * 0.5
 
   // Pass one: the colour of every lattice cell, kept so pass two can find the
@@ -276,14 +276,14 @@ function isoLevels(terrain, p, levels) {
  * limit needs.
  */
 function screenInk(terrain, p, o, coverage) {
-  const { grid, gridMask, rows, cols, scl, minElev, maxElev } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, minElev, maxElev } = terrain
   const { elevScale, jitterAmt, elevMinCut, elevMaxCut } = p
-  const pitch = Math.max(0.5, (o.pitch ?? 2) / scl)
+  const pitch = Math.max(0.5, (o.pitch ?? 2) / unit)
   const th = ((o.angle ?? 0) * Math.PI) / 180
   const cs = Math.cos(th), sn = Math.sin(th)
   const gam = Math.max(0.05, o.gamma ?? 1)
   const rng = mulberry32(((o.seed ?? 42) * 2654435761) >>> 0)
-  const dx = (o.dx ?? 0) / scl, dy = (o.dy ?? 0) / scl
+  const dx = (o.dx ?? 0) / unit, dy = (o.dy ?? 0) / unit
   const diag = Math.hypot(rows, cols)
   const dots = []
 

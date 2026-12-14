@@ -70,7 +70,7 @@ export function summits(B, gridMask, rows, cols, win, count, prominence) {
  * pen in `rockColor`, starting with the dune field's edge.
  */
 export function buildRipples(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const range = heightRange(grid, gridMask)
   if (!range) return null
@@ -79,7 +79,7 @@ export function buildRipples(terrain, p, o) {
   const M = Math.max(rows, cols)
   const to = ((o.azimuth ?? 300) + 180) * RAD, wx = Math.sin(to), wy = -Math.cos(to)
   // Three cells a wave at least, or the crests alias into a moiré.
-  const lam = Math.max(3, (o.wavelength ?? 6) / scl)
+  const lam = Math.max(3, (o.wavelength ?? 6) / unit)
   const warp = (o.warp ?? 1) * 0.09 * M
   const top = lo + clamp01(o.top, 0.6) * (hi - lo)
   const field = new Float32Array(grid.length)
@@ -115,7 +115,7 @@ export function buildRipples(terrain, p, o) {
 /**
  * Ice crystals grown from the summits by diffusion-limited aggregation.
  *
- * The crystal lives on a lattice of `cell` raster pixels. It starts on the
+ * The crystal lives on a lattice of `cell` plate pixels. It starts on the
  * `seeds` highest summits above `cold`, a share of the height range. A walker
  * is launched ten cells from a random part of the crystal and steps at random
  * until it touches the crystal, where it sticks, or leaves the cold ground,
@@ -124,14 +124,14 @@ export function buildRipples(terrain, p, o) {
  * cold line is a dotted second pen.
  */
 export function buildHoarfrost(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const range = heightRange(grid, gridMask)
   if (!range) return null
   const [lo, hi] = range
   const B = boxBlur(grid, cols, rows, 2, sMask)
   const cold = lo + clamp01(o.cold, 0.5) * (hi - lo)
-  const k = Math.max(1, (o.cell ?? 3) / scl)
+  const k = Math.max(1, (o.cell ?? 3) / unit)
   const W = Math.floor((cols - 1) / k) + 1, Hh = Math.floor((rows - 1) / k) + 1
   const ok = new Uint8Array(W * Hh)
   for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) {

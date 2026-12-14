@@ -438,8 +438,8 @@ describe('format 10: every ink as picked', () => {
   it('leaves a plate that drew as picked alone, and a format 10 plate too', async () => {
     const { parsePreset } = await import('../../src/utils/presetFile')
     const picked = parsePreset('{"format":9,"style":{"inksAsPicked":true,"colorPrinter":"#39ff6a"}}')
-    expect(picked.style).toEqual({ colorPrinter: '#39ff6a', crowdCoral: true })
-    expect(parsePreset('{"format":10,"style":{"colorPrinter":"#39ff6a"}}').style).toEqual({ colorPrinter: '#39ff6a', crowdCoral: true })
+    expect(picked.style).toEqual({ colorPrinter: '#39ff6a', crowdCoral: true, rasterPixelUnits: true })
+    expect(parsePreset('{"format":10,"style":{"colorPrinter":"#39ff6a"}}').style).toEqual({ colorPrinter: '#39ff6a', crowdCoral: true, rasterPixelUnits: true })
   })
 
   it('fills the inks a sparse plate leaves out with the curved default', async () => {
@@ -525,5 +525,14 @@ describe('sheetSwap', () => {
     const b = sheetSwap({ legendOn: false, frameNorth: false, ...a.patch }, a.last, { legendOn: true })
     expect(b.patch).toEqual({ legendOn: true, frameNorth: false, frameTitleText: undefined })
     expect(b.last.before).toEqual({ legendOn: false })
+  })
+})
+
+describe('format 12: mark spacing in plate pixels', () => {
+  it('keeps raster pixels for an older plate, and leaves a format 12 plate alone', async () => {
+    const { parsePreset, PRESET_FORMAT } = await import('../../src/utils/presetFile')
+    expect(PRESET_FORMAT).toBe(12)
+    expect(parsePreset('{"format":11,"style":{"spacingTreeLine":6}}').style).toEqual({ spacingTreeLine: 6, rasterPixelUnits: true })
+    expect(parsePreset('{"format":12,"style":{"spacingTreeLine":6}}').style).toEqual({ spacingTreeLine: 6 })
   })
 })

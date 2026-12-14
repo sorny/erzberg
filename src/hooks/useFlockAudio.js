@@ -13,7 +13,7 @@
  * If a Soundscape *is* loaded and playing, that is used as a fallback rather
  * than making you upload the same file twice — see `liveRef` below.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SpectrogramWorker from '../utils/spectrogram.worker?worker'
 
 // Coarser than Soundscapes' defaults on purpose. Nothing here becomes a
@@ -235,10 +235,13 @@ export function useFlockAudio(fallbackLiveRef) {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current)
   }, [])
 
-  return {
+  const clearError = useCallback(() => setError(null), [])
+  // One object per change, not per render: App passes it to the memoized Sidebar.
+  return useMemo(() => ({
     fileName, duration, isPlaying, isAnalyzing, progress, error, ready, loop,
     loadFromPicker, play, pause, toggle, release, liveRef,
-    seek, restart, skip, setLoop,
-    clearError: () => setError(null),
-  }
+    seek, restart, skip, setLoop, clearError,
+  }), [fileName, duration, isPlaying, isAnalyzing, progress, error, ready, loop,
+    loadFromPicker, play, pause, toggle, release, liveRef,
+    seek, restart, skip, setLoop, clearError])
 }

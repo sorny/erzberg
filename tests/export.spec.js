@@ -242,13 +242,13 @@ test('any fill layer makes the terrain occlude lines in SVG export', async ({ pa
  * default plate produced one unbroken 242 ms gap with every other frame at 17 ms.
  * After, each slice of export work stays within the 24 ms budget.
  *
- * The longest frame is no longer export work: when the export starts, the
- * Sidebar renders again, and in the development build that one render takes
- * about 95 ms. With it the longest frame measured 119 ms at v1.86.2 and up to
- * 129 ms at v1.87.0. The threshold sits at 150 ms: above that render, below the
- * 242 ms of unpaced work, and inside what reads as a live page. A dense scene
- * makes unpaced work worse, never better, so this still catches a regression to
- * it on any plate.
+ * At v1.87.0 the longest frame measured up to 129 ms. Two causes: the plotter
+ * order (`orderRuns`) ran 36 ms in one call without a yield, and the Sidebar
+ * rendered again at every progress step. Both are fixed. The longest frame is
+ * now the one React render at the end, about 88 ms in the development build.
+ * The threshold sits at 120 ms: above that render, below the 242 ms of unpaced
+ * work. A dense scene makes unpaced work worse, never better, so this still
+ * catches a regression to it on any plate.
  */
 test('exporting never blocks the page for long enough to look hung', async ({ page }) => {
   await page.goto('http://localhost:5173')
@@ -298,7 +298,7 @@ test('exporting never blocks the page for long enough to look hung', async ({ pa
 
   expect(r.appeared, 'the export overlay should appear').toBe(true)
   expect(r.longest,
-    'the page must never sit unresponsive long enough to look hung').toBeLessThan(150)
+    'the page must never sit unresponsive long enough to look hung').toBeLessThan(120)
 
   // Progress must genuinely travel, not snap from nothing to done. Sampling at
   // frame rate over a sub-second export catches only a handful of values, so the

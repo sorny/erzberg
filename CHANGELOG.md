@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.88.0] — 2026-12-15
+
+### Changed
+
+- Mark spacings and sizes are in plate pixels. A plate pixel is one raster
+  pixel up to 1024 px, and the automatic grid stride above that. A preset now
+  draws about as many marks on an 8000 px raster as on the 1024 px plate it
+  was made on, and not about 64 times as many. Contour labels and the icons,
+  names and label offsets of vector layers follow the same scale. A plate or
+  project from before format 12 keeps raster pixels, and *Shape* shows the
+  switch *Spacing in raster pixels* for it.
+- A preset never sets a grid finer than the raster's automatic stride. On the
+  8000 px test raster, presets settled in 12 to 84 s before and 0.1 to 4.7 s
+  after. A project keeps the resolution it was saved with.
+
+### Fixed
+
+- The start of an export blocks the page for a shorter time: 87 ms on the
+  test plate, under the test limit of 120 ms again. The pen route
+  (`orderRuns`) takes ends out of its search grid as it uses them, and the
+  panel no longer draws again at each progress step. The route is the same
+  as before.
+- `tests/benchmark.spec.js` skips when its raster is missing, and does not
+  fail.
+
+### Performance
+
+- Glyph outlines are read from the font's path data, and not sampled through
+  the DOM: about 5000 times faster, within 0.12 font units.
+- A line layer's bounds are measured in one pass, and line colours are
+  decoded in the shader, and not on the CPU.
+- Rain skips dry sites before its upwind march: 5.2 s to 1.6 s on the
+  8000 px raster, with the same output.
+- Contour labels fill one preallocated buffer.
+
 ## [1.87.0] — 2026-12-13
 
 ### Added

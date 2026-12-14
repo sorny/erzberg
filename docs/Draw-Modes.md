@@ -11,6 +11,24 @@ See [Land cover](Land-Cover.md#how-masking-works) and
 
 ---
 
+## Plate pixels
+
+A mode's spacings and sizes are in plate pixels. On a raster up to 1024 px
+on its longer side, a plate pixel is one raster pixel. On a larger raster, it
+is as many raster pixels as the automatic grid stride: 8 on an 8000 px raster.
+
+Contour labels and the icons and names of vector layers use plate pixels
+too. Decorations and hatches of vector layers are in metres on the ground.
+
+A preset therefore draws about as many marks on a large raster as on the
+1024 px plate it was made on. The Resolution slider changes how finely the marks
+follow the ground, not how many there are. In code, a builder divides a user
+length by `terrain.unit` and a coordinate by `terrain.scl`. Before v1.88.0 the
+spacings were in raster pixels, so an 8000 px raster drew about 64 times as many
+marks as the 1024 px plate, each one a few raster pixels wide.
+
+---
+
 ## Soft ramp
 
 A layer coloured by height, slope, aspect or speed has a **Soft** switch under its
@@ -139,7 +157,7 @@ at their own height, as their own pen (`Contours-Extremes`). The contours ring
 these points but do not name them.
 
 **Contour gap.** The distance between two contours at a point is the interval
-over the slope there, $g = \Delta / |\nabla H|$, in raster pixels, with
+over the slope there, $g = \Delta / |\nabla H|$, in plate pixels, with
 $\nabla H$ read on the heights blurred by two cells.
 
 - **Auxiliary contours** are lines at half the interval, drawn only where
@@ -209,7 +227,7 @@ $$k = 1 + \operatorname{round}\left((k_{\max} - 1)\,\frac{\ln(A / A_{\min})}{\ln
 
 The log is necessary because $A$ grows by orders of magnitude towards the outlet.
 
-**Banks.** A river of width $w = k \sqrt{A}$, with $A$ in square raster pixels
+**Banks.** A river of width $w = k \sqrt{A}$, with $A$ in square plate pixels
 and $k$ the *Width*, is drawn as two banks $w$ apart once $w$ passes *Banks
 from*. The network is first chained into rivers. At a junction the river with
 the larger $A$ goes on, and the other ends, cut back to the bank it meets.
@@ -254,7 +272,7 @@ across the valley, at the floor.
 
 ## 11. Stipple
 
-Candidates on a grid of pitch `spacing`, in raster pixels, jittered by up to
+Candidates on a grid of pitch `spacing`, in plate pixels, jittered by up to
 `jitter × spacing`. The pitch can fall below one grid cell, so several
 candidates can share a cell. Plates before format 9 round it to whole cells
 (`snapStipple`). Each samples $d \in [0,1]$:
@@ -389,7 +407,7 @@ reads the tier.
 is the level $t$ of the field $\hat{H} \cdot N$, traced with interpolation,
 chained and rounded by two Chaikin passes. It is drawn flat at the upper
 tier. With *Risers* on, a vertical drops to the lower tier every *Riser
-spacing* raster pixels along it. The screen is the same.
+spacing* plate pixels along it. The screen is the same.
 
 ## 17. Flashbulb
 
@@ -1140,7 +1158,7 @@ grows as it turns to the sun. *Edges* draws the triangles.
 
 Light Shafts is in the Light family (`builders/light.js`), Wiggle Traces in
 Line (`builders/signal.js`) and Summit Envelope in Relief
-(`builders/survey.js`). Lengths are in raster pixels.
+(`builders/survey.js`). Lengths are in plate pixels.
 
 ### Light Shafts
 
@@ -1200,7 +1218,7 @@ with *Level ground* on.
 All five are in `builders/form.js`. Loxodromes is in the Line family, Flow Time
 in Water, and the other three in Form. Heights are true metres
 from the GeoTIFF, or from *Pixel size* and *Relief* on a PNG. Lengths are in
-raster pixels.
+plate pixels.
 
 ### Loxodromes
 
@@ -1288,7 +1306,7 @@ Rows of bars, each as deep as the value under it (Glyph, `builders/signal.js`).
 
 Rows run *Pitch* apart at *Angle*. Each row is cut into cells *Cell* long,
 with *Gap* between them. *Stagger* moves every second row half a cell along.
-All lengths are in raster pixels.
+All lengths are in plate pixels.
 
 The value is one of five fields: elevation, slope, hillshade from *Sun
 azimuth*, or the inverse of the first two. It is blurred by *Blur* and raised

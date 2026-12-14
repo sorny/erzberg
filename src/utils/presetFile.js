@@ -85,8 +85,13 @@ export const PRESET_KEYWORD = 'erzberg:preset'
  * 11 is Coral's growth with room. Before, every long edge split and every node
  * moved at every step, so the folds jammed into a solid mass in the middle,
  * and a payload before 11 keeps that growth (`migrateCoral`).
+ *
+ * 12 is mark spacing in plate pixels. Before, spacings and sizes were raster
+ * pixels, so a raster over 1024 px drew many more, smaller marks than the
+ * plate a look was made on, and a payload before 12 keeps that
+ * (`migratePlateUnits`).
  */
-export const PRESET_FORMAT = 11
+export const PRESET_FORMAT = 12
 
 /**
  * The sheet keys a bundled preset may carry in an optional `sheet` block: the
@@ -174,6 +179,17 @@ export function migrateCoral(payload) {
       c?.mode === 'Coral' && c.values ? { ...c, values: { ...c.values, crowdCoral: true } } : c))
   }
   return { ...payload, style }
+}
+
+/**
+ * Mark spacing in raster pixels, for a plate made before format 12.
+ *
+ * One switch for every mode, so copies follow it. On a raster up to 1024 px
+ * it changes nothing. A new object comes back.
+ */
+export function migratePlateUnits(payload) {
+  if (!payload || typeof payload !== 'object' || !payload.style || typeof payload.style !== 'object') return payload
+  return { ...payload, style: { ...payload.style, rasterPixelUnits: true } }
 }
 
 /**
@@ -496,7 +512,8 @@ export function parsePreset(text) {
     const pens = f < 8 ? migrateOutrunPens(migrateRisoDots(wave)) : wave
     const screens = f < 9 ? migrateScreens(pens) : pens
     const inked = f < 10 ? migrateInks(screens) : screens
-    return repairWaveform(f < 11 ? migrateCoral(inked) : inked)
+    const coral = f < 11 ? migrateCoral(inked) : inked
+    return repairWaveform(f < 12 ? migratePlateUnits(coral) : coral)
   } catch {
     return null
   }

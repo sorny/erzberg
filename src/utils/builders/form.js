@@ -205,11 +205,11 @@ function metricField(terrain, p, o, radiusCells) {
  * the grade, the line runs down the fall line.
  *
  * Ground flatter than `minSlope` degrees has no direction, and the lines stop.
- * They are evenly spaced, `spacing` raster pixels apart.
+ * They are evenly spaced, `spacing` plate pixels apart.
  */
 export function buildLoxodromes(terrain, p, o) {
-  const { scl } = terrain
-  const radius = Math.max(0, (o.radius ?? 8) / scl)
+  const { scl, unit = scl } = terrain
+  const radius = Math.max(0, (o.radius ?? 8) / unit)
   const { gx, gy, cellX, cellY, sMask } = metricField(terrain, p, o, radius)
   const { rows, cols } = terrain
   const side = o.turn === 'left' ? -1 : 1
@@ -237,7 +237,7 @@ export function buildLoxodromes(terrain, p, o) {
     out[0] = vc / m; out[1] = vr / m
     return out
   }
-  const sep = Math.max(1, (o.spacing ?? 6) / scl)
+  const sep = Math.max(1, (o.spacing ?? 6) / unit)
   const lines = evenStreamlines(terrain, dirAt, { sep, step: 0.5, test: 0.55 })
   return { ...drapeLines(terrain, p, lines), note: { lines: lines.length } }
 }
@@ -257,13 +257,13 @@ export function buildLoxodromes(terrain, p, o) {
  * a ridge of |k| along the fall line: the zero of k's own derivative along the
  * gradient, kept where |k| is in the strongest `keep` share of the sloping
  * ground and the slope is at least `minSlope` degrees. Heights are in true
- * metres, blurred by `radius` raster pixels, since a second derivative of a raw
+ * metres, blurred by `radius` plate pixels, since a second derivative of a raw
  * DEM is noise. Chains shorter than `minLength` pixels are dropped.
  */
 export function buildBreaklines(terrain, p, o) {
-  const { gridMask, rows, cols, scl } = terrain
+  const { gridMask, rows, cols, scl, unit = scl } = terrain
   const n = rows * cols
-  const radius = Math.max(0, (o.radius ?? 8) / scl)
+  const radius = Math.max(0, (o.radius ?? 8) / unit)
   const { gx, gy, cellX, cellY } = metricField(terrain, p, o, radius)
   const at = (f, i, d) => (gridMask[i + d] ? f[i + d] : f[i])
   const k = new Float32Array(n), slope = new Float32Array(n)
@@ -309,10 +309,10 @@ export function buildBreaklines(terrain, p, o) {
   }
   if (!dks.length) return null
   dks.sort((a, b) => a - b)
-  const unit = dks[Math.floor(dks.length * 0.95)] || 1
-  for (const f of [convex, concave]) for (let i = 0; i < n; i++) if (f[i] !== -1) f[i] = OFF + f[i] / unit
+  const dkUnit = dks[Math.floor(dks.length * 0.95)] || 1
+  for (const f of [convex, concave]) for (let i = 0; i < n; i++) if (f[i] !== -1) f[i] = OFF + f[i] / dkUnit
 
-  const minLen = Math.max(0, (o.minLength ?? 12) / scl)
+  const minLen = Math.max(0, (o.minLength ?? 12) / unit)
   const smooth = Math.max(0, Math.round(o.smoothing ?? 2))
   const out = {}
   let pieces = 0
@@ -338,7 +338,7 @@ const RING = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 
  * The skeleton of the ground: cols, the ridges that join them to summits, and
  * the courses that run from them down to the hollows.
  *
- * On the heights blurred by `radius` raster pixels, a col (a saddle) is a cell
+ * On the heights blurred by `radius` plate pixels, a col (a saddle) is a cell
  * whose eight neighbours change between higher and lower at least four times
  * round the ring. From each higher arc a ridge climbs by steepest ascent to a
  * summit, and from each lower arc a course runs down until the ground goes
@@ -350,13 +350,13 @@ const RING = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 
  * cols between the same two summits, only the highest is kept: the key col.
  *
  * Three pens: the ridges, the courses (dashed by default) and the points, a
- * cross at each col and a triangle at each summit, `size` raster pixels across.
+ * cross at each col and a triangle at each summit, `size` plate pixels across.
  */
 export function buildSurfaceNetwork(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const n = rows * cols
   const sMask = terrain.hasNoData ? gridMask : null
-  const radius = Math.max(0, (o.radius ?? 16) / scl)
+  const radius = Math.max(0, (o.radius ?? 16) / unit)
   const blurred = radius > 0 ? boxBlur(grid, cols, rows, radius, sMask) : grid
   // A tiny ramp by index breaks ties, so no two cells are ever level.
   const h = new Float64Array(n)
@@ -504,7 +504,7 @@ export function buildSurfaceNetwork(terrain, p, o) {
   const out = { 'Morse-Ridges': drapeLines(terrain, p, ridges) }
   if (o.courses !== false) out['Morse-Courses'] = drapeLines(terrain, p, courses)
   if (o.points !== false) {
-    const half = Math.max(0.75, (o.size ?? 10) / scl / 2)
+    const half = Math.max(0.75, (o.size ?? 10) / unit / 2)
     const pts = { positions: new F32List(), colors: new F32List() }
     for (const [r, c] of colsAt) {
       drapeEdge(pts, terrain, p, sMask, c - half, r - half, c + half, r + half, Math.PI / 4)
@@ -532,7 +532,7 @@ const FLOW_TIME_GRID = 256
  * Isolines of the time water takes to reach the plain or the hollow it ends in.
  *
  * From every cell, a drop walks down the gradient of the ground blurred by
- * `radius` raster pixels, in half-cell steps, and adds up its time. Its speed
+ * `radius` plate pixels, in half-cell steps, and adds up its time. Its speed
  * is √(tan β) · A^e, the slope in true metres and the upslope area A in cells,
  * raised to the `speedup` e: water on an open slope is slow and water in a
  * channel is fast. Slopes gentler than 1.7° count as 1.7°, so a nearly level
@@ -550,7 +550,7 @@ const FLOW_TIME_GRID = 256
  * would take a minute.
  */
 export function buildFlowTime(terrain, p, o) {
-  const { gridMask, rows, cols, scl } = terrain
+  const { gridMask, rows, cols, scl, unit = scl } = terrain
   const f = Math.max(1, Math.ceil(Math.max(rows, cols) / FLOW_TIME_GRID))
   const R = Math.ceil(rows / f), C = Math.ceil(cols / f), m = R * C
   const ground = groundMetres(terrain, p, o.cellMetres, o.relief).ground()
@@ -570,7 +570,7 @@ export function buildFlowTime(terrain, p, o) {
     }
   }
   const cellX = ground.cellX * f, cellY = ground.cellY * f
-  const radius = Math.max(0, (o.radius ?? 12) / scl / f)
+  const radius = Math.max(0, (o.radius ?? 12) / unit / f)
   const cMask = mC.every((v) => v) ? null : mC
   const hs = radius > 0 ? boxBlur(hC, C, R, radius, cMask) : hC
   let lo = Infinity, hi = -Infinity
@@ -714,7 +714,7 @@ export function buildFlowTime(terrain, p, o) {
  * Each summit with the outline of its island: the ground that stays above its
  * key col, the highest col on the way to higher ground.
  *
- * The heights are blurred by `radius` raster pixels. Union–find runs over the
+ * The heights are blurred by `radius` plate pixels. Union–find runs over the
  * cells from high to low. Each set keeps its highest cell. Where a cell joins
  * two sets, the set with the lower summit ends there: that cell is its key
  * col, and its prominence is the summit's height minus the col's. Summits on
@@ -729,10 +729,10 @@ export function buildFlowTime(terrain, p, o) {
  * in the layer `Prom-Points`.
  */
 export function buildProminence(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const n = rows * cols
   const sMask = terrain.hasNoData ? gridMask : null
-  const radius = Math.max(0, (o.radius ?? 8) / scl)
+  const radius = Math.max(0, (o.radius ?? 8) / unit)
   const h = radius > 0 ? boxBlur(grid, cols, rows, radius, sMask) : grid
   let lo = Infinity, hi = -Infinity
   for (let i = 0; i < n; i++) if (gridMask[i]) { if (h[i] < lo) lo = h[i]; if (h[i] > hi) hi = h[i] }
@@ -844,7 +844,7 @@ export function buildProminence(terrain, p, o) {
 
   const out = { Prom: { positions: join('positions'), colors: join('colors'), note: { summits: islands.length } } }
   if (o.points !== false) {
-    const half = Math.max(0.75, (o.size ?? 10) / scl / 2)
+    const half = Math.max(0.75, (o.size ?? 10) / unit / 2)
     const pts = new F32List(), ptc = new F32List(), ptsOut = { positions: pts, colors: ptc }
     for (const s of islands) {
       const r = (s.peak / cols) | 0, c = s.peak % cols

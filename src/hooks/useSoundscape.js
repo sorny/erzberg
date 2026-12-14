@@ -12,7 +12,7 @@
  * Audio graph: the visuals are driven by the precomputed spectrogram, so all
  * that is needed from playback is a clock (`currentTime`) plus native seeking.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../store/useStore'
 import { sliceWindow } from '../utils/spectrogram'
 import { allProjectionDefaults, getProjection } from '../utils/trackProjections'
@@ -381,10 +381,14 @@ export function useSoundscape() {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current)
   }, [])
 
-  return {
+  const clearError = useCallback(() => setError(null), [])
+  // One object per change, not per render: App passes it to the memoized Sidebar,
+  // and a dozen App callbacks list it as a dependency.
+  return useMemo(() => ({
     fileName, duration, currentTime, isPlaying, isAnalyzing, progress, error, spec,
     opts, setOpts, setProjParam, active, frozen, liveRef,
-    loadFromPicker, play, pause, toggle, stop, seek, freezeFullTrack, release,
-    clearError: () => setError(null),
-  }
+    loadFromPicker, play, pause, toggle, stop, seek, freezeFullTrack, release, clearError,
+  }), [fileName, duration, currentTime, isPlaying, isAnalyzing, progress, error, spec,
+    opts, setOpts, setProjParam, active, frozen, liveRef,
+    loadFromPicker, play, pause, toggle, stop, seek, freezeFullTrack, release, clearError])
 }

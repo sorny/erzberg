@@ -136,7 +136,7 @@ let viewCache = { terrain: null, key: null, value: null }
  * The share of the ground in view rides back to the panel as `note`.
  */
 export function buildViewshed(terrain, p, o) {
-  const { gridMask, rows, cols, scl } = terrain
+  const { gridMask, rows, cols, scl, unit = scl } = terrain
   const n = rows * cols
   const sMask = terrain.hasNoData ? gridMask : null
   const row = (o.originY ?? 0.5) * (rows - 1), col = (o.originX ?? 0.5) * (cols - 1)
@@ -161,7 +161,7 @@ export function buildViewshed(terrain, p, o) {
   const angles = o.cross ? [o.angle ?? 45, (o.angle ?? 45) + 90] : [o.angle ?? 45]
   let out = hatchWhere(terrain, p,
     (idx) => field[idx] >= 0 && (hidden ? field[idx] < 0.5 : field[idx] >= 0.5),
-    angles, Math.max(0.5, (o.spacing ?? 4) / scl))
+    angles, Math.max(0.5, (o.spacing ?? 4) / unit))
   if (o.outline) out = joinLayers(out, traceLevelSet(terrain, p, field, [0.5], 2))
   if (o.marker) out = joinLayers(out, originCross(terrain, p, row, col))
   return { ...out, note: { visible: ground ? seen / ground : 0 } }

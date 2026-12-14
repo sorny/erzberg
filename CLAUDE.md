@@ -53,6 +53,10 @@ background. A spec that reads pixels, the GPU, a download or audio goes in the
   defaults stay generic and unmeasured. A person's own pens and plotter travel
   in a setup file (`utils/plotterSetup.js`), kept as `*.local.json`, which is
   gitignored.
+- **Lengths in a builder.** A user length (a spacing or a size) is in plate
+  pixels: divide it by `terrain.unit`. A coordinate divides by `terrain.scl`.
+  A preset never sets a grid finer than the raster's automatic stride
+  (`presetTerrain`).
 
 ## Releases
 

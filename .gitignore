@@ -9,8 +9,8 @@ GEMINI.md
 .gemini/
 .geminiignore
 .claude
-tests/testdata/benchmark.tif
-tests/testdata/geotiff.tif
+# Test rasters are large and some are personal: any .tif here stays local.
+tests/testdata/*.tif
 tests/_visual.spec.js
 
 # Cached AlphaEarth export origins, rebuilt on demand by scripts/embed-window.js

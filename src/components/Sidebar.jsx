@@ -1,7 +1,7 @@
 /**
  * Custom right-hand control panel — design mirrors the original p5.js tool.
  */
-import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment } from 'react'
+import { createElement, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, Fragment } from 'react'
 import { version } from '../../package.json'
 import { useStore } from '../store/useStore'
 import { ErosionSection } from './panel/ErosionSection'
@@ -876,7 +876,12 @@ function CamLock({ on, children }) {
   )
 }
 
-export function Sidebar({
+/**
+ * Memoized: App renders often (every export progress step, every soundscape
+ * frame), and this panel is the most expensive thing it renders. Pass it stable
+ * props, or the memo does nothing.
+ */
+export const Sidebar = memo(function Sidebar({
   // The plot view takes the panel's place while it is open. The panel stays
   // mounted, so its stage, its open sections and its filter are kept.
   covered = false,
@@ -2365,6 +2370,11 @@ export function Sidebar({
               <Sl label="Blur" min={0} max={10} step={0.1} value={terrain.blurRadius} onChange={v => st({ blurRadius: v })} fmt={v => v % 1 ? v.toFixed(1) : v} />
               <Sl label="Jitter" min={0} max={20} step={0.1} value={terrain.jitterAmt} onChange={v => st({ jitterAmt: v })} />
             </div>
+            {style.rasterPixelUnits && (
+              <Tog label="Spacing in raster pixels" testId="raster-pixel-units"
+                help="This plate is from an older version, which set every mark spacing and size in raster pixels. On a raster over 1024 px that draws many more, smaller marks than the plate the look was made on. Switch it off to set them in plate pixels: one raster pixel up to 1024 px, and the automatic Resolution step above that. A preset then draws the same number of marks on any raster."
+                checked onChange={v => ss({ rasterPixelUnits: v })} />
+            )}
             <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'0 8px' }}>
               <Sl label="Low cut" min={0} max={100} step={0.1} value={terrain.elevMinCut} onChange={v => st({ elevMinCut: v })} fmt={v => v.toFixed(1)+'%'} />
               <Sl label="High cut" min={0} max={100} step={0.1} value={terrain.elevMaxCut} onChange={v => st({ elevMaxCut: v })} fmt={v => v.toFixed(1)+'%'} />
@@ -4110,4 +4120,4 @@ export function Sidebar({
       </aside>
     </>
   )
-}
+})

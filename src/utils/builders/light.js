@@ -30,7 +30,7 @@ import { EMPTY_F32, F32List, F64List, I32List, MARCHING_TABLE, SMOOTH_SIMPLIFY_E
  */
 export function buildEngraving(terrain, p, spacing, angleDeg, levels, sunAzimuth, gamma, opts = {}) {
   if (opts.strokes === 'form') return engravingByForm(terrain, p, spacing, levels, sunAzimuth, gamma)
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut } = p
   const positions = new F32List(), colors = new F32List()
   // Solid raster ⇒ plain bilinear; see buildAngleLines.
@@ -40,7 +40,7 @@ export function buildEngraving(terrain, p, spacing, angleDeg, levels, sunAzimuth
 
   const nLevels = Math.max(1, Math.min(4, Math.round(levels ?? 3)))
   const HATCH_OFFSETS = [0, 90, 45, 135]
-  const lineStep = Math.max(1, (spacing ?? 3) / scl)   // pitch between hatch lines, in cells
+  const lineStep = Math.max(1, (spacing ?? 3) / unit)   // pitch between hatch lines, in cells
   const cc = (cols - 1) / 2, rc = (rows - 1) / 2       // grid centre
   // Half-diagonal: lines offset/marched this far in both directions cover the grid
   const halfDiag = Math.sqrt(cc * cc + rc * rc) + 1
@@ -88,10 +88,10 @@ export function buildEngraving(terrain, p, spacing, angleDeg, levels, sunAzimuth
 
 /** Engraving with strokes that follow the form. See `buildEngraving`. */
 function engravingByForm(terrain, p, spacing, levels, sunAzimuth, gamma) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const nLevels = Math.max(1, Math.min(4, Math.round(levels ?? 3)))
-  const sep = Math.max(1, (spacing ?? 3) / scl)
+  const sep = Math.max(1, (spacing ?? 3) / unit)
   // The tone on ground blurred by one gap: a stroke follows a region of shade,
   // and on raw data the regions break into crumbs a stroke cannot follow.
   const darkness = lambertDarkness(terrain, sunAzimuth, gamma, p.elevScale, sep)
@@ -440,7 +440,7 @@ export function buildShadowLine(terrain, p, o) {
  * which closes the shape the way an engraver would.
  */
 export function buildShadowHatch(terrain, p, o) {
-  const { gridMask, rows, cols, scl } = terrain
+  const { gridMask, rows, cols, scl, unit = scl } = terrain
   const { elevScale } = p
   const sMask = terrain.hasNoData ? gridMask : null
   if (!(o.altitude > 0)) return { positions: new Float32Array(0), colors: new Float32Array(0) }
@@ -450,7 +450,7 @@ export function buildShadowHatch(terrain, p, o) {
     cols, rows, o.radius ?? 0, sMask)
   const angles = o.cross ? [o.angle ?? 45, (o.angle ?? 45) + 90] : [o.angle ?? 45]
   const hatch = hatchWhere(terrain, p, (idx) => lit[idx] >= 0 && lit[idx] < 0.5,
-    angles, Math.max(0.5, (o.spacing ?? 3) / scl))
+    angles, Math.max(0.5, (o.spacing ?? 3) / unit))
   if (!o.outline) return hatch
   return joinLayers(hatch,
     buildShadowLine(terrain, p, { azimuth: o.azimuth, altitude: o.altitude, smoothing: 2, radius: o.radius ?? 0 }))
@@ -626,9 +626,9 @@ function flashLightPos(terrain, azimuthDeg, distFrac, heightFrac) {
  * ink. -1 marks a cell with no data.
  */
 function flashExposure(terrain, p, opt) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH } = terrain
   const { elevScale } = p
-  const step  = Math.max(1, Math.round((opt.spacing ?? 1.5) / scl))
+  const step  = Math.max(1, Math.round((opt.spacing ?? 1.5) / unit))
   const reach = Math.hypot(terrain.spanHalfW, terrain.spanHalfH) || 1
   const r0    = Math.max(1e-3, reach * (opt.falloff ?? 1))
   const light = flashLightPos(terrain, opt.azimuth, opt.distance, opt.height)
@@ -940,7 +940,7 @@ export function buildHalation(terrain, p, opt) {
  * brightness. Radar shadow stays blank.
  */
 export function buildRadar(terrain, p, o) {
-  const { gridMask, rows, cols, scl } = terrain
+  const { gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const g = groundMetres(terrain, p, o.cellMetres, o.relief).ground()
   const { heights, cellX, cellY } = g
@@ -951,7 +951,7 @@ export function buildRadar(terrain, p, o) {
   const dc = Math.sin(b), dr = -Math.cos(b)
   const stepM = 0.5 * Math.hypot(dc * cellX, dr * cellY)
   const ux = dc * cellX * 0.5 / stepM, uy = dr * cellY * 0.5 / stepM
-  const pitch = Math.max(0.75, (o.spacing ?? 3) / scl)
+  const pitch = Math.max(0.75, (o.spacing ?? 3) / unit)
   const gain = Math.max(0.05, o.gain ?? 1)
   const tick = 0.4 * pitch
   const hAt = (r, c) => sampleBilinear(heights, sMask, rows, cols, r, c)
@@ -1019,7 +1019,7 @@ export function buildRadar(terrain, p, o) {
  * pen. The ticks of neighbouring shafts line up as the edge of the shadow.
  */
 export function buildShafts(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev } = terrain
   const { elevScale } = p
   const sMask = terrain.hasNoData ? gridMask : null
   const alt = Math.max(1, Math.min(89, o.altitude ?? 20))
@@ -1029,7 +1029,7 @@ export function buildShafts(terrain, p, o) {
   const F = lineFamily(terrain, o.spacing ?? 6, 0, theta * 180 / Math.PI, false)
   const { dx, dz, nx, nz, t0, t1 } = F
   const drop = Math.tan(alt * Math.PI / 180) * scl
-  const minLen = Math.max(0, (o.minLen ?? 6) / scl)
+  const minLen = Math.max(0, (o.minLen ?? 6) / unit)
   const pitch = F.linePos.length > 1 ? Math.abs(F.linePos[1] - F.linePos[0]) : 1
   const footHalf = o.feet ? Math.max(0.5, pitch * 0.35) : 0
   const rays = { positions: new F32List(), colors: new F32List() }

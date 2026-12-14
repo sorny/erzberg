@@ -32,10 +32,10 @@ import { F32List, U32List, drapeEdge, inElevCut, lambertDarkness, mulberry32, no
  * arcs, along the same chain: the maze of the one-line BASIC program.
  */
 export function buildTruchet(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, gridSlopes } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const out = { positions: new F32List(), colors: new F32List() }
-  const cell = Math.max(2, (o.spacing ?? 8) / scl)
+  const cell = Math.max(2, (o.spacing ?? 8) / unit)
   const ref = slopePercentile(terrain, 0.95)
   const align = o.align ?? 'fall'
   const diagonal = o.tile === 'diagonal'
@@ -98,11 +98,11 @@ function slopePercentile(terrain, q) {
  *    band below the cliff threshold, denser toward the cliffs.
  */
 export function buildSwissRockScree(terrain, p, spacing, threshold, length, screeDensity) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut, jitterAmt } = p
   const rng = mulberry32(((p.seedSwiss ?? 42) * 2654435761 + 0x9e3779b9) >>> 0)
 
-  const step = Math.max(1, Math.round((spacing ?? 2) / scl))
+  const step = Math.max(1, Math.round((spacing ?? 2) / unit))
   const cliffT = Math.max(0.02, threshold ?? 0.45)
   const screeT = cliffT * 0.45                       // lower edge of the scree band
   const dens  = Math.max(0, Math.min(1, screeDensity ?? 0.5))
@@ -182,7 +182,7 @@ const STIPPLE_MAX_CANDIDATES = 8e6
 /**
  * Stipple dots, placed by rejection sampling against a density field.
  *
- * A candidate is generated every `spacing` raster pixels and kept with
+ * A candidate is generated every `spacing` plate pixels and kept with
  * probability equal to the local density, so `spacing` sets the *maximum* dot count and the field decides
  * how much of it survives. `densityMode` chooses what drives that field
  * (elevation, slope, …) and `gamma` bends it: above 1 concentrates dots into the
@@ -208,15 +208,15 @@ const STIPPLE_MAX_CANDIDATES = 8e6
  * shadow is full everywhere inside it, and only this thins it.
  */
 export function buildStipple(terrain, p, spacing, densityMode, gamma, jitter, o = {}) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut, jitterAmt } = p
-  // `spacing` is in raster pixels and may fall below one grid cell. A plate
+  // `spacing` is in plate pixels and may fall below one grid cell. A plate
   // before format 9 (`snapStipple`) rounded it to whole cells, which left most
   // of the slider drawing the same picture. The floor keeps the candidate count
   // near STIPPLE_MAX_CANDIDATES on a large raster.
   const step = p.snapStipple
-    ? Math.max(1, Math.round((spacing ?? 0.5) / scl))
-    : Math.max((spacing ?? 1) / scl, Math.sqrt((rows * cols) / STIPPLE_MAX_CANDIDATES))
+    ? Math.max(1, Math.round((spacing ?? 0.5) / unit))
+    : Math.max((spacing ?? 1) / unit, Math.sqrt((rows * cols) / STIPPLE_MAX_CANDIDATES))
   const eps = Math.max(0.001, scl * 0.003)
   const even = !!o.even
   const jAmt = (jitter ?? 0.8) * step * (even ? 0.5 : 1)
@@ -290,10 +290,10 @@ export function buildStipple(terrain, p, spacing, densityMode, gamma, jitter, o 
  * its own — the same mechanism `buildPillars` uses for its cuboid caps.
  */
 export function buildSprite(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevMinCut, elevMaxCut } = p
   const { tier, nT, yOf } = quantiseTiers(terrain, p, o.tiers)
-  const step = Math.max(1, Math.round((o.spacing ?? 6) / scl))
+  const step = Math.max(1, Math.round((o.spacing ?? 6) / unit))
   const half = step * scl * 0.5 * Math.max(0.1, Math.min(1, o.size ?? 1))
 
   const positions = new F32List(), colors = new F32List()
@@ -424,12 +424,12 @@ const SEDIMENT_MAX_STARTS = 2.5e5
  * `isPoints`, like Stipple, and seeded the same way.
  */
 export function buildSediment(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut } = p
   const n = rows * cols
   const sMask = terrain.hasNoData ? gridMask : null
-  const step = Math.max((o.spacing ?? 4) / scl, Math.sqrt(n / SEDIMENT_MAX_STARTS))
-  const maxSteps = Math.max(0, Math.round((o.travel ?? 60) / scl))
+  const step = Math.max((o.spacing ?? 4) / unit, Math.sqrt(n / SEDIMENT_MAX_STARTS))
+  const maxSteps = Math.max(0, Math.round((o.travel ?? 60) / unit))
   const gap = Math.max(0.2, Math.min(1.5, o.gap ?? 0.5)) * step
   const rng = mulberry32(((o.seed ?? 1) * 2654435761) >>> 0)
 
@@ -539,10 +539,10 @@ export function buildSediment(terrain, p, o) {
  * offers, so the crazing pools in the shadows and leaves the highlights clean.
  */
 export function buildReticulation(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut, jitterAmt } = p
-  const cell = Math.max(2, Math.round((o.cell ?? 12) / scl))
-  const step = Math.max(1, Math.round((o.spacing ?? 1.5) / scl))
+  const cell = Math.max(2, Math.round((o.cell ?? 12) / unit))
+  const step = Math.max(1, Math.round((o.spacing ?? 1.5) / unit))
   const width = Math.max(0.05, o.width ?? 0.5) * cell * 0.25
   const gam = o.gamma ?? 1
   const dm = o.densityMode ?? 'invElev'
@@ -615,11 +615,11 @@ export function buildReticulation(terrain, p, o) {
  * draws two dots.
  */
 export function buildZeroCross(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut } = p
   const mask = terrain.hasNoData ? gridMask : null
   const base = boxBlur(grid, cols, rows, Math.max(1, o.detrend ?? 6), mask)
-  const step = Math.max(1, Math.round((o.spacing ?? 2) / scl))
+  const step = Math.max(1, Math.round((o.spacing ?? 2) / unit))
   const eps = Math.max(0.001, scl * 0.003)
   const both = o.axes !== 'rows'
 

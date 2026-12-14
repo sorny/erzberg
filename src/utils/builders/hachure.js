@@ -26,9 +26,9 @@ import { F32List, inElevCut, mulberry32, normElev } from './shared.js'
  * height of the ground under it and the stroke lies on the slope.
  */
 export function buildHachure(terrain, p, spacing, length, along = 'contour') {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut, jitterAmt } = p
-  const lineStep = Math.max(1, Math.round((spacing ?? 4) / scl))
+  const lineStep = Math.max(1, Math.round((spacing ?? 4) / unit))
   const positions = new F32List(), colors = new F32List()
 
   for (let r = 0; r < rows; r += lineStep) {
@@ -81,7 +81,7 @@ export function buildHachure(terrain, p, spacing, length, along = 'contour') {
  * any of it.
  */
 export function buildLehmannHachure(terrain, p, spacing, bands, gamma) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut } = p
   const sMask = terrain.hasNoData ? gridMask : null
   const positions = new F32List(), colors = new F32List()
@@ -92,7 +92,7 @@ export function buildLehmannHachure(terrain, p, spacing, bands, gamma) {
   const bandH = (gMax - gMin) / nB
   if (!(bandH > 0)) return { positions: positions.toArray(), colors: colors.toArray() }
 
-  const pitch = Math.max(1, (spacing ?? 4) / scl)
+  const pitch = Math.max(1, (spacing ?? 4) / unit)
   const gam = gamma ?? 1
   // Slope against its 95th percentile, not the maximum: one cliff cell would
   // otherwise make every other slope read as gentle and spread the whole plate.

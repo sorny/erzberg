@@ -46,15 +46,15 @@ import { BAYER4, F32List, F64List, I32List, MARCHING_TABLE, SMOOTH_SIMPLIFY_EPS,
  * `edge: 'smooth'` traces each step along the interpolated level where the
  * tier changes, rounded by two Chaikin passes, instead of along cell edges: a
  * model cut from card, one sheet per tier. Risers then stand every
- * `riserSpacing` raster pixels along the step. The screen is the same.
+ * `riserSpacing` plate pixels along the step. The screen is the same.
  */
 export function buildBitplane(terrain, p, tiers, dither, spacing, risers, opts = {}) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut, jitterAmt } = p
 
   const nT    = Math.max(2, Math.min(64, Math.round(tiers ?? 10)))
   const dAmt  = Math.max(0, Math.min(1, dither ?? 1))
-  const dStep = Math.max(1, Math.round((spacing ?? 2) / scl))
+  const dStep = Math.max(1, Math.round((spacing ?? 2) / unit))
   const bandH = (maxElev - minElev) / nT
   const half  = scl * 0.5
 
@@ -148,17 +148,17 @@ export function buildBitplane(terrain, p, tiers, dither, spacing, risers, opts =
  * The field is the tier plus the share of its band a cell has climbed, so the
  * boundary of tier t is its level t. Each boundary is chained, smoothed and
  * written flat at the height of the upper tier, with a vertical riser down to
- * the lower tier every `riserSpacing` raster pixels of its length.
+ * the lower tier every `riserSpacing` plate pixels of its length.
  */
 function smoothSteps(terrain, p, tier, frac, nT, bandH, risers, riserSpacing, stepP, stepC) {
-  const { rows, cols, scl, halfW, halfH, minElev, maxElev } = terrain
+  const { rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev } = terrain
   const { elevMinCut, elevMaxCut } = p
   const n = rows * cols
   const v = new Float32Array(n)
   for (let i = 0; i < n; i++) v[i] = tier[i] < 0 ? -1 : tier[i] + frac[i]
   const ex = _edgeX, ey = _edgeY, eid = _edgeId
   const scratch = getChainScratch(n * 2)
-  const every = Math.max(0.5, riserSpacing / scl)
+  const every = Math.max(0.5, riserSpacing / unit)
   for (let t = 1; t < nT; t++) {
     const yHi = minElev + t * bandH, yLo = yHi - bandH
     if (!inElevCut(yHi, minElev, maxElev, elevMinCut, elevMaxCut)) continue

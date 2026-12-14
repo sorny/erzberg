@@ -83,7 +83,7 @@ export const STYLE_DEF = {
   // Depression ticks on the inner side of a closed contour round a hollow,
   // `tickLengthContours` long and `tickSpacingContours` apart, in pixels.
   depressionContours: false, tickLengthContours: 8, tickSpacingContours: 20,
-  // Contour labels. `labelSizeContours` is world units per em, like the vector
+  // Contour labels. `labelSizeContours` is plate pixels per em, like the vector
   // labels; `labelSpacingContours` is how far apart along a contour, in the same
   // units, so both read against the terrain rather than against the screen.
   labelContours: false, labelSizeContours: 9, labelSpacingContours: 140, labelPadContours: 4,
@@ -129,6 +129,9 @@ export const STYLE_DEF = {
   amountStipple: 1,
   // `snapStipple`: the whole-cell candidate grid of plates before format 9.
   snapStipple: false,
+  // `rasterPixelUnits`: mark spacings in raster pixels, as plates before
+  // format 12 drew them. Off: in plate pixels (`unit` in utils/terrain.js).
+  rasterPixelUnits: false,
   hypsoStipple: false, hypsoModeStipple: 'elevation', hypsoBandedStipple: false, hypsoIntervalStipple: 10,
   // Engraving (illumination cross-hatch)
   // Isophotes — lines of constant illumination. `levels` is a count rather than

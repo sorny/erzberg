@@ -51,7 +51,7 @@ const RAD = Math.PI / 180
  * map does. A line alone has no front and back.
  */
 export function buildWind(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const n = rows * cols
   const sMask = terrain.hasNoData ? gridMask : null
   const ground = groundMetres(terrain, p, o.cellMetres, o.relief).ground()
@@ -85,7 +85,7 @@ export function buildWind(terrain, p, o) {
   const k = Math.max(0, Math.min(1, o.deflect ?? 0.9))
   const tanLee = (o.lee ?? 30) > 0 ? Math.tan(Math.min(85, o.lee ?? 30) * RAD) : Infinity
   const crest = Math.max(0, Math.min(1, o.crest ?? 0.5))
-  const sep0 = Math.max(1, (o.spacing ?? 8) / scl)
+  const sep0 = Math.max(1, (o.spacing ?? 8) / unit)
 
   // Speed, relative to the mean: fast on ground that stands above its
   // surroundings, slow in the hollows. The measure is the height above the

@@ -18,13 +18,13 @@ import { F32List, drapeEdge, inElevCut, lambertDarkness, neighbour, normElev } f
  * marks where they meet, so the marks sit exactly on the lines.
  */
 export function lineFamily(terrain, spacing, shift, angleDeg, fitBoundary, origin = null) {
-  const { rows, cols, scl } = terrain
+  const { rows, cols, scl, unit = scl } = terrain
   // Whole cells, so at 0° and 90° the samples land on grid rows. A grid laid
   // from a corner at a true distance (`origin`) cannot round: 1 km on 30 m cells
   // is 33⅓ of them, and rounding would put the tenth line 33 m out.
   const lineStep = origin
-    ? Math.max(0.5, (spacing ?? 4) / scl)
-    : Math.max(1, Math.round((spacing ?? 4) / scl))
+    ? Math.max(0.5, (spacing ?? 4) / unit)
+    : Math.max(1, Math.round((spacing ?? 4) / unit))
   let shiftCells = (shift ?? 0) % lineStep
   const theta = ((angleDeg ?? 0) * Math.PI) / 180
   // Snap near-axis components to exact 0/±1. At multiples of 90° cos/sin carry a
@@ -91,7 +91,7 @@ export function lineFamily(terrain, spacing, shift, angleDeg, fitBoundary, origi
  * of lines then carries the light, with one pen.
  */
 export function buildAngleLines(terrain, p, spacing, shift, angleDeg, fitBoundary = false, shade = null) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut, jitterAmt } = p
   const positions = new F32List(), colors = new F32List()
   // A solid raster takes the plain bilinear path — the renormalising one costs
@@ -105,7 +105,7 @@ export function buildAngleLines(terrain, p, spacing, shift, angleDeg, fitBoundar
   let dark = null
   if (shade?.on && linePos.length) {
     dark = lambertDarkness(terrain, shade.azimuth ?? 315, 1, elevScale, 1)
-    const lineStep = linePos.length > 1 ? linePos[1] - linePos[0] : Math.max(1, (spacing ?? 4) / scl)
+    const lineStep = linePos.length > 1 ? linePos[1] - linePos[0] : Math.max(1, (spacing ?? 4) / unit)
     const half = shade.half ?? 0.45, quarter = Math.max(half, shade.quarter ?? 0.65)
     for (const pos of linePos) {
       runs.push([pos + lineStep / 2, half], [pos + lineStep / 4, quarter], [pos + 3 * lineStep / 4, quarter])
@@ -195,9 +195,9 @@ export function joinFamilies(terrain, p, A, B) {
  * Crosshatch and Map Grid.
  */
 export function intersectionMarks(terrain, p, A, B, size, color) {
-  const { gridMask, rows, cols, scl } = terrain
+  const { gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
-  const half = Math.max(0.5, (size ?? 6) / scl / 2)
+  const half = Math.max(0.5, (size ?? 6) / unit / 2)
   const ink = { ...p, lineColor: color ?? p.lineColor }
   const marks = { positions: new F32List(), colors: new F32List() }
   for (const pa of A.linePos) {
@@ -283,9 +283,9 @@ export function drawFamily(terrain, p, F) {
 
  */
 export function buildFlowLines(terrain, p, spacing, step, maxLen, opts = {}) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope } = terrain
   const { elevScale, elevMinCut, elevMaxCut } = p
-  const seedStep = Math.max(1, (spacing ?? 10) / scl), n = rows*cols, mask = new Uint8Array(n), eps = 0.5
+  const seedStep = Math.max(1, (spacing ?? 10) / unit), n = rows*cols, mask = new Uint8Array(n), eps = 0.5
   const positions = new F32List(), colors = new F32List()
   // Solid raster ⇒ plain bilinear; see buildAngleLines.
   const sMask = terrain.hasNoData ? gridMask : null
@@ -391,7 +391,7 @@ function sampleDirAligned(dirX, dirY, rows, cols, fr, fc, refX, refY) {
  * produces.
  */
 export function buildCurvature(terrain, p, spacing, length, threshold, radius, dirMode, stepLen) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut, jitterAmt } = p
 
   const positions = new F32List(), colors = new F32List()
@@ -456,7 +456,7 @@ export function buildCurvature(terrain, p, spacing, length, threshold, radius, d
   if (maxStrength <= 0) return { positions: positions.toArray(), colors: colors.toArray() }
 
   const minStrength = (threshold ?? 0.15) * maxStrength
-  const sep = Math.max(0.75, (spacing ?? 4) / scl)
+  const sep = Math.max(0.75, (spacing ?? 4) / unit)
   const sepCells = Math.max(1, Math.round(sep))
   const stepSize = Math.max(0.25, stepLen ?? 1)
   const maxSteps = Math.max(2, Math.round(length ?? 60))
@@ -559,7 +559,7 @@ export function buildCurvature(terrain, p, spacing, length, threshold, radius, d
  * the raw count grows by orders of magnitude towards the outlet.
  *
  * `banks` draws a wide river as its two banks. The width is `bankWidth` times
- * the square root of the area that drains through a cell, in raster pixels, so
+ * the square root of the area that drains through a cell, in plate pixels, so
  * it grows as a river does. Where it passes `bankFrom` pixels the line splits
  * into two banks that far apart. The network is chained into rivers first, each
  * tributary ending where it meets the river it feeds, and the chains are
@@ -630,7 +630,7 @@ export function buildDagThinning(terrain, p, threshold, opts = {}) {
 
 /** Stream Network as rivers with banks. See `buildDagThinning`. */
 function streamBanks(terrain, p, next, order, acc, threshold, opts) {
-  const { grid, gridMask, rows, cols, scl, minElev, maxElev } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, minElev, maxElev } = terrain
   const { elevScale, elevMinCut, elevMaxCut } = p
   const sMask = terrain.hasNoData ? gridMask : null
   const n = rows * cols
@@ -648,8 +648,8 @@ function streamBanks(terrain, p, next, order, acc, threshold, opts) {
     if (main[d] < 0 || acc[i] > acc[main[d]]) main[d] = i
   }
   const k = Math.max(0, opts.bankWidth ?? 0.05), from = Math.max(0.5, opts.bankFrom ?? 6)
-  const halfOf = (a) => (k * Math.sqrt(a) * scl) / 2 / scl   // half the width, in cells
-  const splitAt = from / 2 / scl
+  const halfOf = (a) => (k * Math.sqrt(a) * unit) / 2 / unit   // half the width, in cells
+  const splitAt = from / 2 / unit
   const out = { positions: new F32List(), colors: new F32List() }
   const edge = (c0, r0, c1, r1) => drapeEdge(out, terrain, p, sMask, c0, r0, c1, r1, Math.atan2(r1 - r0, c1 - c0))
   let rivers = 0
@@ -727,9 +727,9 @@ function streamBanks(terrain, p, next, order, acc, threshold, opts) {
  * `single` draws one stroke of it, which reads as a hatch.
  */
 export function buildPencilShading(terrain, p, spacing, threshold, angleDeg = 45, single = false) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev } = terrain
   const { elevScale, jitterAmt, elevMinCut, elevMaxCut } = p
-  const positions = new F32List(), colors = new F32List(), step = Math.max(1, Math.round((spacing ?? 4) / scl))
+  const positions = new F32List(), colors = new F32List(), step = Math.max(1, Math.round((spacing ?? 4) / unit))
   const curvThreshold = threshold ?? 0.5
   // The mark as it has always been drawn: an upright X, by the old arithmetic,
   // so a plate made with it keeps every vertex. Any other angle, or one stroke
@@ -784,14 +784,14 @@ export function buildPencilShading(terrain, p, spacing, threshold, angleDeg = 45
  * while this finds ground that is *shaped* like a crest.
  */
 export function buildRidgeLines(terrain, p, spacing, radius, threshold) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut, jitterAmt } = p
   
   // 1. Pre-smooth for stable second derivatives — mask-aware, so the drop to
   //    the zeros in NoData is not read as a crest along the selection edge.
   const smoothed = boxBlur(grid, cols, rows, radius, terrain.hasNoData ? gridMask : null)
   const ridgeThreshold = (threshold ?? 0.5) * 0.1
-  const step = Math.max(1, Math.round((spacing ?? 2) / scl))
+  const step = Math.max(1, Math.round((spacing ?? 2) / unit))
   const positions = new F32List(), colors = new F32List()
   
   // 2. Compute Ridge points using Hessian Eigenvalues
@@ -870,7 +870,7 @@ export function buildRidgeLines(terrain, p, spacing, radius, threshold) {
  * kept. They are separate draw modes because they are usually styled apart.
  */
 export function buildTpiFeatures(terrain, p, spacing, radius, threshold, isRidge) {
-  const { grid, gridMask, rows, cols, scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl, halfW, halfH, minElev, maxElev, maxSlope, gridSlopes } = terrain
   const { elevScale, elevMinCut, elevMaxCut, jitterAmt } = p
   
   // The neighbourhood mean is just a box blur of the grid — separable and O(n),
@@ -880,7 +880,7 @@ export function buildTpiFeatures(terrain, p, spacing, radius, threshold, isRidge
   // as a ridge.
   const blurred = boxBlur(grid, cols, rows, radius, terrain.hasNoData ? gridMask : null)
   
-  const step = Math.max(1, Math.round((spacing ?? 2) / scl))
+  const step = Math.max(1, Math.round((spacing ?? 2) / unit))
   const positions = new F32List(), colors = new F32List()
 
   for (let r = 0; r < rows; r += step) {

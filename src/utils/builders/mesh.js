@@ -27,7 +27,7 @@ function plane(A, B, C) {
 /**
  * The plate stitched on Aida cloth.
  *
- * A grid of `cell` raster pixels takes the height at each cell centre and
+ * A grid of `cell` plate pixels takes the height at each cell centre and
  * splits the ground into `bands` classes with equal shares of it. The lowest
  * class is bare cloth, the next takes a half stitch and the rest full crosses.
  * The lower half of the stitched classes is the light thread (`lightColor`),
@@ -35,10 +35,10 @@ function plane(A, B, C) {
  * cell edge where the class changes, once either side is a full cross.
  */
 export function buildStitch(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   if (!heightRange(grid, gridMask)) return null
-  const C = Math.max(2, (o.cell ?? 8) / scl)
+  const C = Math.max(2, (o.cell ?? 8) / unit)
   const nc = Math.floor((cols - 1) / C), nr = Math.floor((rows - 1) / C)
   if (nc < 1 || nr < 1) return null
   const nB = Math.max(3, Math.min(9, Math.round(o.bands ?? 5)))
@@ -101,7 +101,7 @@ export function buildStitch(terrain, p, o) {
  * facets' edges are a second pen.
  */
 export function buildTin(terrain, p, o) {
-  const { grid, gridMask, rows, cols, scl } = terrain
+  const { grid, gridMask, rows, cols, scl, unit = scl } = terrain
   const sMask = terrain.hasNoData ? gridMask : null
   const range = heightRange(grid, gridMask)
   if (!range) return null
@@ -135,7 +135,7 @@ export function buildTin(terrain, p, o) {
   const { triangles, halfedges } = new Delaunator(coords)
   const az = (o.azimuth ?? 315) * RAD, alt = 45 * RAD
   const L = [Math.sin(az) * Math.cos(alt), -Math.cos(az) * Math.cos(alt), Math.sin(alt)]
-  const pitch = Math.max(0.5, (o.pitch ?? 2) / scl)
+  const pitch = Math.max(0.5, (o.pitch ?? 2) / unit)
   const hatch = writer()
   let facets = 0
   for (let t = 0; t < triangles.length; t += 3) {
