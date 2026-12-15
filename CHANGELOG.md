@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.89.0] — 2026-12-15
+
+### Added
+
+- **Airspace preset.** Glowing cyan contour lines on a dark teal ground, in
+  the style of an early flight-game radar map. Thin dim contours sit under
+  brighter main contours, and each main contour is drawn three times (a wide
+  faint glow, a halo and a bright core). A faint grid of dots lies over the
+  ground. On a steep raster, raise the contour interval of the three glow
+  copies, because the main contours are otherwise very close together.
+
+### Removed
+
+- **Etagen preset.** The library still holds 92 presets.
+
 ## [1.88.0] — 2026-12-15
 
 ### Changed

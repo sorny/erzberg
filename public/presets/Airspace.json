@@ -1,0 +1,146 @@
+{
+  "format": 12,
+  "terrain": {
+    "resolution": 1,
+    "elevScale": 0,
+    "blurRadius": 0,
+    "gridOffsetX": 0,
+    "gridOffsetY": 0,
+    "elevMinCut": 0,
+    "elevMaxCut": 100,
+    "blackPoint": 0,
+    "whitePoint": 255,
+    "jitterAmt": 0
+  },
+  "style": {
+    "bgColor": "#071114",
+    "bgGradient": false,
+    "showFill": true,
+    "fillColor": "#071114",
+    "depthOcclusion": true,
+    "occludeBy": "ground",
+    "enabledLines": false,
+    "enabledContours": true,
+    "intervalContours": 4,
+    "colorContours": "#24857c",
+    "weightContours": 0.6,
+    "opacityContours": 0.85,
+    "majorIntervalContours": 0,
+    "smoothingContours": 1,
+    "enabledMapGrid": true,
+    "intervalMapGrid": 250,
+    "linesMapGrid": false,
+    "marksMapGrid": true,
+    "markSizeMapGrid": 1.5,
+    "markColorMapGrid": "#3aa89d",
+    "markWeightMapGrid": 2.5,
+    "scaleMapGrid": false,
+    "modeCopies": [
+      {
+        "uid": "c1",
+        "mode": "Contours",
+        "name": "Glow",
+        "values": {
+          "enabledContours": true,
+          "intervalContours": 20,
+          "colorContours": "#22c9b4",
+          "weightContours": 9,
+          "opacityContours": 0.14,
+          "majorIntervalContours": 0,
+          "smoothingContours": 1
+        }
+      },
+      {
+        "uid": "c2",
+        "mode": "Contours",
+        "name": "Halo",
+        "values": {
+          "enabledContours": true,
+          "intervalContours": 20,
+          "colorContours": "#45e6d1",
+          "weightContours": 3.6,
+          "opacityContours": 0.45,
+          "majorIntervalContours": 0,
+          "smoothingContours": 1
+        }
+      },
+      {
+        "uid": "c3",
+        "mode": "Contours",
+        "name": "Core",
+        "values": {
+          "enabledContours": true,
+          "intervalContours": 20,
+          "colorContours": "#c4fff6",
+          "weightContours": 1.3,
+          "opacityContours": 1,
+          "majorIntervalContours": 0,
+          "smoothingContours": 1
+        }
+      }
+    ]
+  },
+  "points": {
+    "showPoints": false,
+    "pointColor": "#000000",
+    "pointSize": 4,
+    "particleSpacing": 1,
+    "animateParticles": false,
+    "holoGlowColor": "#7df9ff",
+    "holoFloat": 1,
+    "holoNoiseAmt": 1,
+    "holoNoiseScale": 1,
+    "holoFlowSpeed": 1,
+    "holoMaskContrast": 1.5,
+    "holoShimmer": 0.4
+  },
+  "view": {
+    "tilt": 50,
+    "rotation": 0,
+    "fov": 60,
+    "orthographic": false,
+    "renderScale": 1,
+    "autoRotate": false,
+    "autoRotateSpeed": 0.2,
+    "autoRotateAxis": "Y",
+    "autoRotateDir": 1,
+    "showGuides": false,
+    "showRawTerrain": false
+  },
+  "gradientStops": [
+    {
+      "pos": 0,
+      "color": "#3a7fc8"
+    },
+    {
+      "pos": 0.15,
+      "color": "#7cc8e8"
+    },
+    {
+      "pos": 0.38,
+      "color": "#ede8dc"
+    },
+    {
+      "pos": 0.58,
+      "color": "#d4a850"
+    },
+    {
+      "pos": 0.78,
+      "color": "#c06820"
+    },
+    {
+      "pos": 1,
+      "color": "#7a3408"
+    }
+  ],
+  "bgGradientStops": [
+    {
+      "pos": 0,
+      "color": "#fbf9f4"
+    },
+    {
+      "pos": 1,
+      "color": "#ede6d9"
+    }
+  ]
+}

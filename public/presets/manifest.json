@@ -36,6 +36,7 @@
   "Ash Ridge.json",
   "Swiss Red.json",
   "Sonar Bloom.json",
+  "Airspace.json",
   "Moire Strata.json",
   "Survey Sheet.json",
   "Solar Flare.json",
@@ -89,6 +90,5 @@
   "Catchment Quilt.json",
   "Geomorphon Stack.json",
   "Ridge Lift.json",
-  "Point Cloud.json",
-  "Etagen.json"
+  "Point Cloud.json"
 ]

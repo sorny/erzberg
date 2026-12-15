@@ -185,6 +185,11 @@ test.describe('cartography', () => {
     await fetchAll(page)
     const river = await openLayer(page, 'River')
     await page.locator(`[data-testid="label-name-${river}"] input[type="checkbox"]`).check()
+    // Label sizes are plate pixels, and a plate pixel on this 1200 px raster is
+    // two raster pixels. At the default size the name runs past the edge of a
+    // nearer hill and loses its last letter there. Size 5 is the world size the
+    // name had before plate pixels.
+    await page.locator(`[data-testid="label-size-${river}"]`).fill('5')
     await page.click(`[data-testid="vector-name-${river}"]`)
     const road = await openLayer(page, 'Primary')
     await page.locator(`[data-testid="label-shield-${road}"] input[type="checkbox"]`).check()
