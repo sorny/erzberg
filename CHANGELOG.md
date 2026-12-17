@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.89.1] — 2026-12-17
+
+### Changed
+
+- Six packages are updated: `geotiff-geokeys-to-proj4` 2026.12.12, `vite`
+  8.4.4, `eslint` 10.17.0, `@playwright/test` 1.66.0, `opentype.js` 2.0.2 and
+  `@types/react` 19.3.4. The new `opentype.js` builds the same label font
+  files as before. Run `npx playwright install chromium` before the next
+  browser test, because Playwright 1.66 uses a newer test browser.
+
+### Fixed
+
+- The README gives the correct number of presets, 92.
+
 ## [1.89.0] — 2026-12-15
 
 ### Added

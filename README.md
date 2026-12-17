@@ -407,7 +407,7 @@ weight. The SVG writes each eye as its own pen layer.
 **Text layers.** Place your own words on the plate, in any label font. Each text
 is its own layer and pen, and follows the ground under it.
 
-**Presets.** 88 presets ship as thumbnails. A tile sets the look and leaves the
+**Presets.** 92 presets ship as thumbnails. A tile sets the look and leaves the
 camera alone. A preset with a `sheet` block, such as *Wild Terrain*, also sets the
 map elements and the legend. *Surprise me* rolls a seeded look:
 one to three modes, a palette and at most one overlay, with an ink that shows
