@@ -14,21 +14,18 @@
  * The 3D canvas stays mounted under the view: the exporter projects through
  * its camera. The preview is rebuilt by the App, half a second after a change.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { pensOf } from '../utils/pens'
 import { DEFAULT_PENS, PEN_SLOTS, nearestPen, newPen, penOfInk, sanitizePen, slotsOf } from '../utils/penLibrary'
 import { penHatchPlan } from '../utils/hatchFill'
 import { AS_DRAWN, cleanupFor, plotEstimate, recommendPlot } from '../utils/penRoute'
-import { isDarkBackground } from '../utils/colorUtils'
-import { drawInkSheet, parseInkSheet } from '../utils/inkSheet'
 import { PAPER_SIZES, marginFraction, marginMm, sheetKeys, sheetOf } from '../utils/frame'
 import { DEFAULT_PLOTTER } from '../utils/plotterProfile'
-import { readScreen, screenPxPerMm, writeScreen } from '../utils/screenScale'
 import { readSetupFile, setupFile } from '../utils/plotterSetup'
-import ScreenMeasure from './ScreenMeasure'
+import PlotSheet from './PlotSheet'
 import {
-  ACCENT, ACCENT_TEXT, BG, BORDER, Btn, DESK, DIM, FONT, Fold, GLASS_BG, GLASS_BORDER, GLASS_TEXT,
-  InlineSl, Key, MONO, MUTED, SegGroup, SegRow, Select, SelectRow, SURF, TEXT, Tog, VEIL, WARN,
+  ACCENT, ACCENT_TEXT, BG, BORDER, Btn, DESK, DIM, FONT, Fold,
+  InlineSl, Key, MONO, MUTED, SegGroup, SegRow, Select, SelectRow, SURF, TEXT, Tog, WARN,
 } from './panel/ui'
 
 const COLUMN_W = 312
@@ -149,9 +146,6 @@ export function PlotView({
   plotter = DEFAULT_PLOTTER, setPlotter = () => {},
   onRefresh, onExport, onClose, rightInset = 0,
 }) {
-  const wrapRef = useRef(null)
-  const [cam, setCam] = useState(null)   // { scale: CSS px per mm, x, y }
-  const dragRef = useRef(null)
   const [recommended, setRecommended] = useState(null)
   const [showLibrary, setShowLibrary] = useState(false)
 
@@ -218,130 +212,14 @@ export function PlotView({
 
   /* ── The sheet ─────────────────────────────────────────────────────────── */
 
+  // Keyed on the file itself: a change marks the preview stale, which is a new
+  // object around the same file, and reading tens of megabytes again for it
+  // held the page up.
+  const svg = preview?.svg
   const page = useMemo(() => {
-    const m = preview?.svg?.match(/<svg[^>]*\swidth="([\d.]+)mm" height="([\d.]+)mm"/)
+    const m = svg?.match(/<svg[^>]*\swidth="([\d.]+)mm" height="([\d.]+)mm"/)
     return m ? { w: Number(m[1]), h: Number(m[2]) } : null
-  }, [preview])
-
-  // The file, with one line of CSS for the screen, which the saved file does
-  // not have. Every layer is at full ink, because a pen cannot draw lighter.
-  // Each pen layer multiplies onto what the pens before it drew: an ink is a
-  // dye, a coloured filter on the paper, so red over green turns dark brown
-  // and any colour over black stays black. Multiplying gives the same colour
-  // in either order, as two transparent inks do. A pigment or gel ink would
-  // cover what is under it, and this would not be right for it.
-  const url = useMemo(() => {
-    if (!preview?.svg) return null
-    const css = isDarkBackground(paper)
-      ? '<style>svg g { opacity: 1 }</style>'
-      : '<style>svg g { opacity: 1 } svg > g { mix-blend-mode: multiply }</style>'
-    const svg = css ? preview.svg.replace(/(<svg[^>]*>)/, `$1${css}`) : preview.svg
-    return URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
-  }, [preview, paper])
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
-
-  // Over the image, the same strokes drawn one at a time with multiply: where
-  // a pen crosses its own line, overlaps it or draws it again (Passes), the
-  // ink darkens as transparent ink does. The image cannot show that, because
-  // it paints each pen layer flat. Only with pens, which is what the plotter
-  // draws, and on light paper, where ink darkens it.
-  // A change marks the sheet stale at once; the build starts half a second
-  // later. Both count as updating, so a pen change shows from the first moment.
-  const updating = !!preview && (busy || !!preview.stale)
-  const inkSheet = useMemo(() => {
-    const svg = preview?.svg
-    if (!svg || isDarkBackground(paper) || !/ data-pen="/.test(svg)) return null
-    return parseInkSheet(svg)
-  }, [preview, paper])
-  const canvasRef = useRef(null)
-  const [inkDrawn, setInkDrawn] = useState(false)
-  useEffect(() => {
-    setInkDrawn(false)
-    const el = canvasRef.current, wrap = wrapRef.current
-    if (!inkSheet || !el || !wrap || !cam || !page || updating) return undefined
-    // Drawn once the sheet is still: while it moves, the image shows.
-    const t = setTimeout(() => {
-      const r = wrap.getBoundingClientRect()
-      const dpr = window.devicePixelRatio || 1
-      el.width = Math.round(r.width * dpr)
-      el.height = Math.round(r.height * dpr)
-      const ctx = el.getContext('2d')
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.clearRect(0, 0, el.width, el.height)
-      ctx.fillStyle = paper
-      ctx.fillRect(cam.x * dpr, cam.y * dpr, page.w * cam.scale * dpr, page.h * cam.scale * dpr)
-      const [vx, vy, vw] = inkSheet.viewBox
-      const k = (page.w / vw) * cam.scale
-      const drawn = drawInkSheet(ctx, inkSheet, {
-        scale: k * dpr, x: cam.x * dpr, y: cam.y * dpr, multiply: true,
-        view: [vx - cam.x / k, vy - cam.y / k, vx + (r.width - cam.x) / k, vy + (r.height - cam.y) / k],
-      })
-      el.dataset.drawn = String(drawn)
-      setInkDrawn(true)
-    }, 140)
-    return () => clearTimeout(t)
-  }, [inkSheet, cam, page, paper, updating])
-
-  const fit = () => {
-    const el = wrapRef.current
-    if (!el || !page) return
-    const r = el.getBoundingClientRect()
-    const scale = Math.min((r.width - 64) / page.w, (r.height - 96) / page.h)
-    setCam({ scale, x: (r.width - page.w * scale) / 2, y: (r.height - page.h * scale) / 2 })
-  }
-  // Real size: from the person's measure of this screen, else the browser's
-  // guess of 96 pixels per inch, which few screens have.
-  const [screenSaved, setScreenSaved] = useState(() => readScreen())
-  const [measuring, setMeasuring] = useState(false)
-  // Scaling the page in the browser changes the pixel ratio and fires a resize: read the scale again.
-  const [, setScreenTick] = useState(0)
-  useEffect(() => {
-    const on = () => setScreenTick((t) => t + 1)
-    window.addEventListener('resize', on)
-    return () => window.removeEventListener('resize', on)
-  }, [])
-  const real = screenPxPerMm(screenSaved)
-  const trueSize = (pxPerMm = real.pxPerMm) => {
-    const el = wrapRef.current
-    if (!el || !page) return
-    const r = el.getBoundingClientRect()
-    const scale = pxPerMm
-    setCam({ scale, x: (r.width - page.w * scale) / 2, y: (r.height - page.h * scale) / 2 })
-  }
-  const saveMeasure = (pxPerMm) => {
-    writeScreen(pxPerMm)
-    const saved = readScreen()
-    setScreenSaved(saved)
-    setMeasuring(false)
-    trueSize(screenPxPerMm(saved).pxPerMm)
-  }
-  // Fit once the first sheet arrives, and again when its size changes.
-  const pageKey = page ? `${page.w}x${page.h}` : ''
-  useEffect(() => { if (page) fit() }, [pageKey]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const onWheel = (e) => {
-    if (!cam) return
-    const r = wrapRef.current.getBoundingClientRect()
-    const mx = e.clientX - r.left, my = e.clientY - r.top
-    const k = Math.exp(-e.deltaY * 0.0015)
-    // Up to about sixteen times life size: a 0.3 mm line is then 18 px wide.
-    const scale = Math.min(60, Math.max(0.2, cam.scale * k))
-    const f = scale / cam.scale
-    setCam({ scale, x: mx - (mx - cam.x) * f, y: my - (my - cam.y) * f })
-  }
-  const onDown = (e) => {
-    // A press on a button of the toolbar is a click, not a drag: capturing the
-    // pointer sent the click to the sheet, and Fit and 1:1 did nothing.
-    if (!cam || e.target.closest('button')) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    dragRef.current = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }
-  }
-  const onMove = (e) => {
-    const d = dragRef.current
-    if (!d) return
-    setCam((c) => ({ ...c, x: d.cx + e.clientX - d.x, y: d.cy + e.clientY - d.y }))
-  }
-  const onUp = () => { dragRef.current = null }
+  }, [svg])
 
   /* ── What the plot costs ───────────────────────────────────────────────── */
 
@@ -391,10 +269,9 @@ export function PlotView({
 
   // Counted once per sheet: the file can be tens of megabytes.
   const counts = useMemo(() => {
-    const svg = preview?.svg ?? ''
-    const count = (re) => (svg.match(re) ?? []).length
+    const count = (re) => (svg?.match(re) ?? []).length
     return { texts: count(/<text[\s>]/g), circles: count(/<circle[\s>]/g) }
-  }, [preview])
+  }, [svg])
   const warnings = (() => {
     const out = []
     const { texts, circles } = counts
@@ -451,77 +328,7 @@ export function PlotView({
       // Below the panel's slot at 1000 and the toasts, which still report here.
       style={{ position: 'fixed', inset: 0, right: rightInset, zIndex: 900, display: 'flex', background: DESK, fontFamily: FONT }}>
 
-      {/* ── The sheet ─────────────────────────────────────────────────── */}
-      <div ref={wrapRef} data-testid="plot-sheet" onWheel={onWheel}
-        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-        style={{ position: 'relative', flex: 1, minWidth: 0, overflow: 'hidden', cursor: cam ? 'grab' : 'default', touchAction: 'none' }}>
-        {url && page && cam && (
-          <img src={url} alt="The SVG as the plotter will draw it" data-testid="plot-preview" draggable={false}
-            style={{
-              position: 'absolute', left: cam.x, top: cam.y, width: page.w * cam.scale, height: page.h * cam.scale,
-              background: paper, boxShadow: '0 6px 30px rgba(0,0,0,.35)', userSelect: 'none',
-              // The global sheet caps every image at the width of its box.
-              // Past that the sheet stopped growing while the wheel still moved
-              // its corner, and the picture slid away to the left.
-              maxWidth: 'none', maxHeight: 'none',
-              opacity: updating ? 0.45 : 1, transition: 'opacity .2s',
-            }} />
-        )}
-        {inkSheet && (
-          <canvas ref={canvasRef} data-testid="plot-ink-canvas" aria-hidden="true"
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none',
-              visibility: inkDrawn ? 'visible' : 'hidden' }} />
-        )}
-        {updating && (
-          <div data-testid="plot-updating" role="status" style={{
-            position: 'absolute', left: '50%', top: 20, transform: 'translateX(-50%)',
-            padding: '8px 14px 9px', borderRadius: 10, fontSize: 12, color: GLASS_TEXT, minWidth: 220,
-            background: GLASS_BG, border: `1px solid ${GLASS_BORDER}`, pointerEvents: 'none',
-            backdropFilter: 'blur(14px) saturate(1.4)', WebkitBackdropFilter: 'blur(14px) saturate(1.4)',
-            boxShadow: '0 4px 18px rgba(0,0,0,.18)',
-          }}>
-            <div>{busy ? `Updating the sheet… ${pct ?? 0}%` : 'Updating the sheet…'}</div>
-            <div aria-hidden="true" style={{ marginTop: 6, height: 3, borderRadius: 3, background: VEIL, overflow: 'hidden' }}>
-              <div style={{ width: `${busy ? Math.max(3, pct ?? 0) : 3}%`, height: '100%', background: ACCENT, transition: 'width .2s' }} />
-            </div>
-          </div>
-        )}
-        {!preview && (
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: MUTED, fontSize: 12 }}>
-            {error ? 'The preview could not be built.' : 'Building the sheet…'}
-          </div>
-        )}
-        <div style={{
-          position: 'absolute', left: 16, bottom: 16, display: 'flex', alignItems: 'center', gap: 2,
-          padding: 3, borderRadius: 10, fontSize: 12, color: GLASS_TEXT,
-          background: GLASS_BG, border: `1px solid ${GLASS_BORDER}`,
-          backdropFilter: 'blur(14px) saturate(1.4)', WebkitBackdropFilter: 'blur(14px) saturate(1.4)',
-        }}>
-          {[
-            ['Fit', fit, 'plot-fit', 'The whole sheet'],
-            ['1:1', () => trueSize(), 'plot-true-size', real.measured
-              ? 'Real size, from your measure of this screen'
-              : 'Real size by the browser\'s guess of 96 pixels per inch. Measure the screen for the true size.'],
-            [real.measured ? 'Screen ✓' : 'Measure screen', () => setMeasuring(true), 'plot-measure-screen',
-              'Hold a ruler or a bank card to the screen once, so 1:1 is real size'],
-          ].map(([label, fn, id, title]) => (
-            <button key={id} type="button" onClick={fn} data-testid={id} title={title} style={{
-              background: VEIL, color: TEXT, border: `1px solid ${GLASS_BORDER}`,
-              borderRadius: 5, padding: '3px 10px', fontSize: 12, cursor: 'pointer', fontFamily: 'inherit',
-            }}>{label}</button>
-          ))}
-          <span data-testid="plot-status" aria-live="polite" style={{ padding: '3px 9px', fontVariantNumeric: 'tabular-nums' }}>
-            {busy ? `Building… ${pct ?? 0}%` : updating ? 'Updating…'
-              : page ? `${Math.round(page.w)} × ${Math.round(page.h)} mm · ${cam ? `${Math.round((cam.scale / real.pxPerMm) * 100)} % of real size${real.measured ? '' : real.otherScreen ? ' (measured on another screen)' : ' (screen not measured)'} · ` : ''}${penOn ? 'drawn with the pens' : 'the plate\'s inks'} · scroll to enlarge, drag to move`
-              : ''}
-          </span>
-        </div>
-      </div>
-
-      {measuring && (
-        <ScreenMeasure start={real.pxPerMm} measured={!!screenSaved && !real.otherScreen}
-          onSave={saveMeasure} onClose={() => setMeasuring(false)} />
-      )}
+      <PlotSheet preview={preview} page={page} paper={paper} penOn={penOn} busy={busy} pct={pct} error={error} />
 
       {/* ── The column ────────────────────────────────────────────────── */}
       <aside aria-label="Plot settings" data-testid="plot-column" style={{

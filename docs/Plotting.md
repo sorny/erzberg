@@ -168,9 +168,11 @@ not show that.
 
 With pens on, the sheet draws every stroke on its own. Where a pen crosses its
 own line, overlaps it, or draws it again with *Passes*, the ink gets darker, as
-it does on paper. The sheet is drawn again when you stop zooming or moving it.
-While it moves, you see the flat version for a moment. With pens off, and on
-dark paper, the sheet shows only the flat version.
+it does on paper. With pens off, and on dark paper, the sheet shows only the
+flat version.
+
+While you enlarge or move the sheet, the lines can look soft. The sheet is drawn
+sharp again when you stop.
 
 ## Plotting one pen at a time
 

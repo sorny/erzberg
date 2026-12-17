@@ -188,6 +188,56 @@ test('the wheel enlarges the sheet and keeps the point under the pointer', async
 })
 
 /*
+ * A plot of 270 000 strokes moved at 5 frames a second: each event laid the
+ * image out again, and the browser drew every stroke again. A move must only
+ * place pictures that are already drawn, and draw the sharp one at rest.
+ */
+test('a move places the drawn sheet, and only a rest draws it again', async ({ page }) => {
+  await boot(page)
+  await openPlot(page)
+  const canvas = page.locator('[data-testid="plot-ink-canvas"]')
+  await expect(canvas).toBeVisible({ timeout: 30_000 })
+  const read = () => page.evaluate(() => {
+    const img = document.querySelector('[data-testid="plot-preview"]')
+    const c = document.querySelector('[data-testid="plot-ink-canvas"]')
+    const r = img.getBoundingClientRect(), q = c.getBoundingClientRect()
+    return { x: r.left, y: r.top, w: r.width, laidOut: img.offsetWidth, pixels: c.width, sharp: c.width / q.width, cx: q.left, cy: q.top }
+  })
+  await page.evaluate(() => {
+    window.__draws = 0
+    const draw = CanvasRenderingContext2D.prototype.drawImage
+    CanvasRenderingContext2D.prototype.drawImage = function (...a) {
+      if (this.canvas.dataset?.testid === 'plot-ink-canvas') window.__draws++
+      return draw.apply(this, a)
+    }
+  })
+  const draws = () => page.evaluate(() => window.__draws)
+  const start = await read()
+  const px = start.x + start.w / 2, py = start.y + 60
+
+  // A drag moves both pictures by its own length. The whole sheet is drawn, so nothing is drawn again.
+  await page.mouse.move(px, py)
+  await page.mouse.down()
+  await page.mouse.move(px + 120, py + 40, { steps: 20 })
+  await page.mouse.up()
+  await page.waitForTimeout(700)
+  const moved = await read()
+  expect([moved.x - start.x, moved.y - start.y].map(Math.round)).toEqual([120, 40])
+  expect([moved.cx - start.cx, moved.cy - start.cy].map(Math.round)).toEqual([120, 40])
+  expect(await draws()).toBe(0)
+
+  // A zoom keeps the image as it was laid out, and draws the sharp part once, after it.
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -100)
+  await expect.poll(draws, { timeout: 5_000 }).toBe(1)
+  await page.waitForTimeout(700)
+  expect(await draws()).toBe(1)
+  const near = await read()
+  expect(near.w).toBeGreaterThan(start.w * 4)
+  expect(near.laidOut).toBe(start.laidOut)
+  expect(near.sharp, 'one canvas pixel per screen pixel').toBeCloseTo(1, 2)
+})
+
+/*
  * The paper is a real sheet now: a size sets the frame's shape and the sheet
  * width together, and the margin is in millimetres. With pens, the sheet marks
  * plot too: the north arrow lands in its pen's layer, at the pen's width.

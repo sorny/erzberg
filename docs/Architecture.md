@@ -261,6 +261,13 @@ each ink to a pen (`utils/penLibrary.js`), hatches areas with `penHatchPlan`,
 writes dots as taps, and groups the layers by pen with `penTree`. See
 [Plotting](Plotting.md).
 
+`components/PlotSheet.jsx` holds the sheet and its camera. A move does not draw
+strokes. It moves two finished pictures with a CSS transform: the image, laid
+out once at the size that fits, and over it a canvas with the part in view drawn
+sharp. `utils/sheetCamera.js` decides when a camera at rest needs a new canvas.
+Do not change the layout size of the image during a move, because the browser
+then draws every stroke again.
+
 ### Pen order
 
 `utils/penRoute.js` orders strokes inside a pen layer by greedy nearest

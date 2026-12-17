@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.89.2] — 2026-12-17
+
+### Fixed
+
+- The sheet in the plot view moves and enlarges without lag on a plot with
+  many layers. The browser drew every stroke again at each step. It now moves
+  the finished drawing, and draws the part in view again when the sheet stops.
+  While you enlarge the sheet, it is soft for a moment. On a test plot of
+  269,000 strokes, a drag runs at 60 frames per second and not at 6.
+
 ## [1.89.1] — 2026-12-17
 
 ### Changed
